@@ -3623,6 +3623,10 @@ body.pc-about-mode #aboutOverlay .intro-legal li { font-size: 14px; }
   #reviewFormOverlay .signup-footer { padding: 12px 20px calc(12px + max(env(safe-area-inset-bottom), var(--and-sab, 0px))); }
   #reviewFormOverlay .signup-btn-cancel,
   #reviewFormOverlay .signup-btn-confirm { height: 56px; font-size: 18px; }
+  /* 추가정보입력(SNS)·가입완료: 후기등록과 동일하게 상단 타이틀·하단 버튼 세이프에어리어 통일(앱 상태바/홈인디케이터 회피) */
+  #signupInfoOverlay .signup-content { padding-top: calc(24px + max(env(safe-area-inset-top), var(--and-sat, 0px))); }
+  #signupInfoOverlay .signup-footer { padding: 12px 20px calc(12px + max(env(safe-area-inset-bottom), var(--and-sab, 0px))); }
+  #signupDoneOverlay .signup-footer { padding: 12px 20px calc(12px + max(env(safe-area-inset-bottom), var(--and-sab, 0px))); }
   /* 디자인 1758-49955 정렬: 헤더 26px, 라벨/입력 간격, 검색·검증 버튼(흰바탕 검정테두리 18px), 입력창 56px #ddd */
   #reviewFormOverlay .rv-form-head { gap: 8px; margin-bottom: 0; }
   #reviewFormOverlay .rv-form-head h2 { font-size: 26px; font-weight: 500; letter-spacing: -0.52px; }
