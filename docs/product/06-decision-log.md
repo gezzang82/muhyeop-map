@@ -9,6 +9,7 @@
 - **저장**: `users.heard_from`(+`heard_from_text`) **별도 컬럼 lazy ALTER** — `signup_source`(객관 referrer)는 **안 덮고 보존**. `auth/profile.js` 저장(코드 화이트리스트·etc만 60자), `me.js` 리드(재노출 방지).
 - **어드민 표시 기준(원우씨 결정)**: 회원목록 '유입경로' 컬럼을 **`heard_from`(직접 응답) 기준**으로 노출(etc는 자유입력 괄호표기), `heard_from` 없으면 `signup_source` 폴백. "뒤에 붙는 링크(`?ref`) 기반 자동 분류는 표시에선 무시" — 직접 물어본 답을 1차 기준으로.
 - **아이콘**: Figma에서 받은 로고(네이버/스레드/카카오/인스타/구글/당근/App Store PNG + 지인소개/기타/Play SVG). **3배수 용량 최적화**: 192~600px 소스를 **96×96(3x)로 통일**(PNG 합계 ~570KB→60KB, 선명도 동일). **소급 불가**(배포 이후 신규 가입부터). [[frontend]]·[[api-db]]·[[admin]].
+- **노출 견고화(`mh_heard_pending`, 2026-11-28 당일 보완)**: 게이트가 `?signup=1`(1회성, 소비 후 URL에서 제거)에만 묶여 있어 **가입 직후 화면을 못 보거나(구버전 app.js·강제종료) 답 안 하고 끄면 다시는 안 뜨던** 구조적 취약점(첫 실사용자 '랄라' iOS앱 가입이 heard_from null로 미캡처). → `?signup=1` 시 `localStorage.mh_heard_pending=1`을 세팅하고, **게이트를 `pending AND _shouldAskHeard`** 로 바꿔 **답할 때까지 다음 앱 실행에도 재노출**(강제종료/재시작 견고). 답(`submitHeardFrom`)·채널 확인 시 pending 해제. **기존 회원은 pending이 안 깔려 영향 없음**(신규만). 랄라 등 이미 놓친 유저는 소급 복구 불가.
 
 ### 이메일 필드 at-rest 암호화 (2026-11-27)
 - `users.email` + 복사본 `places.founder_email`·`campaigns.reporter_email`을 **AES-256-GCM 필드 레벨 암호화**로 저장(평문 노출 최소화). 신규 `api/_crypto.js`의 `encField`/`decField`, 저장 포맷 `enc:v1:iv:tag:ct`. 키는 `PII_ENC_KEY`(있으면) 우선, 없으면 `SESSION_SECRET` 파생.
