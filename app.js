@@ -257,7 +257,10 @@ function getSignupSrc() { try { return sessionStorage.getItem('mh_src') || (isNa
 // 카카오/네이버 로그인: 유입소스(src)를 실어 이동(신규 가입 시 users.signup_source에 기록)
 function oauthLogin(provider) {
   const redirectTo = encodeURIComponent(location.pathname + location.search);
-  location.href = `/api/auth/login?provider=${provider}&redirectTo=${redirectTo}&src=${encodeURIComponent(getSignupSrc())}`;
+  const url = `/api/auth/login?provider=${provider}&redirectTo=${redirectTo}&src=${encodeURIComponent(getSignupSrc())}`;
+  // OAuth 리다이렉트까지 몇 초 걸려 '멈춘 느낌'이 나던 것 → 탭 즉시 로딩 스피너(스피너 먼저 페인트 후 이동)
+  showCenterLoading();
+  requestAnimationFrame(function () { location.href = url; });
   return false;
 }
 
@@ -7119,6 +7122,7 @@ async function appleSignIn() {
     const r = (result && result.response) || result || {};
     const identityToken = r.identityToken;
     if (!identityToken) { showAlert('Apple 로그인 실패', '다시 시도해주세요.'); return; }
+    showCenterLoading();   // 인증 후 서버 처리·반영까지 '멈춘 느낌' 방지
     const nickname = [r.givenName, r.familyName].filter(Boolean).join('');
     const resp = await fetch('/api/auth/callback', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -7129,9 +7133,11 @@ async function appleSignIn() {
       if (resp.isNewUser) url.searchParams.set('signup', '1');
       window.location.href = url.toString();  // OAuth 리다이렉트처럼 새로고침해 로그인 반영
     } else {
+      hideCenterLoading();
       showAlert('Apple 로그인 실패', '다시 시도해주세요.');
     }
   } catch (e) {
+    hideCenterLoading();
     // 사용자가 취소한 경우 등은 조용히 무시
   }
 }
