@@ -520,6 +520,9 @@ body.pc-myplaces-mode #mlItems .ml-card-bell { background: none; border: none; c
 .heard-content {
   flex: 1; overflow-y: auto;
   padding: 40px 20px 96px; display: flex; flex-direction: column; gap: 24px;
+  /* 앱(네이티브)·노치 상단 세이프에어리어 회피 — 후기등록(.signup-content)과 동일한 공통 처리.
+     PC는 #heardFromOverlay .heard-content가 padding 재정의하므로 영향 없음 */
+  padding-top: calc(40px + max(env(safe-area-inset-top, 0px), var(--and-sat, 0px)));
 }
 .heard-title {
   font-size: 26px; font-weight: 500; color: #000;
