@@ -7574,6 +7574,7 @@ let _withdrawing = false;
 async function confirmWithdraw() {
   if (_withdrawing) return;
   _withdrawing = true;
+  showCenterLoading();   // 탈퇴 처리 1~2초간 로딩(현재위치와 동일) + 재탭 방지
   try {
     const res = await fetch('/api/auth/delete-account', {
       method: 'POST',
@@ -7581,19 +7582,23 @@ async function confirmWithdraw() {
       body: JSON.stringify({ reason: _withdrawReason || '' }),
     });
     if (!res.ok) {
+      hideCenterLoading();
+      _withdrawing = false;
       closeWithdrawConfirm();
       showToast('탈퇴 처리 중 오류가 발생했어요. 다시 시도해주세요.');
       return;
     }
     currentUser = null;
     refreshAuthUI();
+    hideCenterLoading();
     closeWithdrawConfirm();
     document.getElementById('withdrawDoneOverlay').classList.add('open');
+    // 성공 시 _withdrawing 리셋 안 함 → 뒤늦게 큐잉된 재탭이 confirmWithdraw를 재실행해 완료팝업이 두 번 뜨던 것 방지(곧 finishWithdraw로 이탈)
   } catch (e) {
+    hideCenterLoading();
+    _withdrawing = false;
     closeWithdrawConfirm();
     showToast('탈퇴 처리 중 오류가 발생했어요. 다시 시도해주세요.');
-  } finally {
-    _withdrawing = false;
   }
 }
 
