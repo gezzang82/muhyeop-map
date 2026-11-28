@@ -5962,7 +5962,6 @@ function renderMyPage() {
     set('myEmail', '-'); set('mySns', '-'); set('myReviewCnt', '-'); set('myHelpfulCnt', '-');
   }
   show('myOperatorDashLink', isOperator() && isMobileView());   // 운영자(개짜장) + 모바일에서만 '운영자 대시보드' 메뉴 노출(PC는 어드민 사용)
-  show('myHeardPreviewLink', isOperator());   // 운영자만 보이는 '유입경로 화면 미리보기'(탭하면 openHeardFrom, 저장 안 됨 — 다음 안 누르면)
 }
 // 가입일(UTC)부터 오늘까지 KST 기준 일수(가입 첫날=1일째).
 function mypageDaysSince(createdAt) {
