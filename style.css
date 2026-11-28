@@ -520,9 +520,9 @@ body.pc-myplaces-mode #mlItems .ml-card-bell { background: none; border: none; c
 .heard-content {
   flex: 1; overflow-y: auto;
   padding: 40px 20px 96px; display: flex; flex-direction: column; gap: 24px;
-  /* 앱(네이티브)·노치 상단 세이프에어리어 회피 — 후기등록(.signup-content)과 동일한 공통 처리.
+  /* 앱(네이티브)·노치 상단 세이프에어리어 회피 — 후기등록(.signup-content)과 동일한 공통 처리(24px).
      PC는 #heardFromOverlay .heard-content가 padding 재정의하므로 영향 없음 */
-  padding-top: calc(40px + max(env(safe-area-inset-top, 0px), var(--and-sat, 0px)));
+  padding-top: calc(24px + max(env(safe-area-inset-top, 0px), var(--and-sat, 0px)));
 }
 .heard-title {
   font-size: 26px; font-weight: 500; color: #000;
@@ -568,18 +568,17 @@ body.pc-myplaces-mode #mlItems .ml-card-bell { background: none; border: none; c
 .heard-etc-input:focus { outline: none; border-color: #000; }
 .heard-footer {
   position: absolute; left: 0; right: 0; bottom: 0;
-  padding: 0 20px 24px;
-  /* 앱 홈 인디케이터(하단 세이프에어리어) 회피 — 다른 모달 푸터와 동일 공통 처리. PC는 env/--and-sab=0이라 무영향 */
-  padding-bottom: calc(24px + max(env(safe-area-inset-bottom, 0px), var(--and-sab, 0px)));
-  background: linear-gradient(to bottom, rgba(255,255,255,0) 0%, #fff 20%);
+  /* 신고하기 제출버튼(.modal-footer)과 동일 위치: 상하 12px + 하단 세이프에어리어, gradient 30% */
+  padding: 12px 20px calc(12px + max(env(safe-area-inset-bottom, 0px), var(--and-sab, 0px)));
+  background: linear-gradient(to bottom, rgba(255,255,255,0) 0%, white 30%);
   pointer-events: none;
 }
 .heard-next-btn {
   pointer-events: auto;
-  width: 100%; height: 56px; margin-top: 8px;
+  width: 100%; height: 56px;
   background: #e82a2d; border: none; border-radius: 8px;
   font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
-  font-size: 20px; font-weight: 700; color: #fff; cursor: pointer;
+  font-size: 18px; font-weight: 700; color: #fff; cursor: pointer;   /* 신고하기 제출버튼(.btn-submit)과 동일 18px */
   transition: opacity .12s;
 }
 .heard-next-btn:disabled { background: #ddd; color: #fff; cursor: default; }
