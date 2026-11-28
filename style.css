@@ -569,6 +569,8 @@ body.pc-myplaces-mode #mlItems .ml-card-bell { background: none; border: none; c
 .heard-footer {
   position: absolute; left: 0; right: 0; bottom: 0;
   padding: 0 20px 24px;
+  /* 앱 홈 인디케이터(하단 세이프에어리어) 회피 — 다른 모달 푸터와 동일 공통 처리. PC는 env/--and-sab=0이라 무영향 */
+  padding-bottom: calc(24px + max(env(safe-area-inset-bottom, 0px), var(--and-sab, 0px)));
   background: linear-gradient(to bottom, rgba(255,255,255,0) 0%, #fff 20%);
   pointer-events: none;
 }
