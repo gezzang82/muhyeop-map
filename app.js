@@ -7246,7 +7246,7 @@ function closeHeardFrom() {
 }
 async function submitHeardFrom() {
   if (!_heardSelected) return;
-  try { localStorage.setItem('mh_heard_asked', '1'); } catch (e) {}
+  try { localStorage.setItem('mh_heard_asked', '1'); localStorage.removeItem('mh_heard_pending'); } catch (e) {}
   const text = _heardSelected === 'etc' ? (document.getElementById('heardEtcInput').value || '').trim() : '';
   try {
     await fetch('/api/auth/profile', {
@@ -9596,18 +9596,29 @@ window.addEventListener('load', async function() {
   // 로그인 상태/가입안내는 지도 표시를 막지 않도록 백그라운드에서 처리(핀 노출 이후 UI만 갱신)
   refreshAuthUI().then(function() {
     const url = new URL(location.href);
-    if (url.searchParams.get('signup') === '1') {
+    const isSignup = url.searchParams.get('signup') === '1';
+    if (isSignup) {
       url.searchParams.delete('signup');
       history.replaceState(null, '', url.toString());
-      // URL 파라미터만 믿지 않고 실제 상태로 판단: SNS 미등록 + 아직 한 번도 안내 안 받은 신규 로그인 사용자에게만 노출
-      // (모바일에서 탭이 폐기됐다 복원되면 signup=1이 살아난 채 재로드돼 중복 노출되던 문제 방지)
-      const needSns = currentUser && !(currentUser.urlPlatform && currentUser.urlId) && !_snsRegisterPrompted();
+      // ?signup=1은 1회성(소비 후 사라짐)이라, 가입 직후 화면을 못 보거나(구버전/강제종료) 답 안 하고 끈 경우
+      // 다시는 안 떴다 → '물어보려던 의도'를 localStorage에 영속해 답할 때까지 다음 실행에도 재노출(mh_heard_pending).
+      try { localStorage.setItem('mh_heard_pending', '1'); } catch (e) {}
+    }
+    // SNS 미등록 + 아직 한 번도 안내 안 받은 로그인 사용자에게만 SNS 시트 노출
+    const needSns = currentUser && !(currentUser.urlPlatform && currentUser.urlId) && !_snsRegisterPrompted();
+    let heardPending = false;
+    try { heardPending = localStorage.getItem('mh_heard_pending') === '1'; } catch (e) {}
+    if (heardPending) {
       // 유입경로 질문을 가장 먼저(1탭이라 가볍다) → 끝나면 SNS 등록 시트로 이어감.
       if (_shouldAskHeard()) {
         openHeardFrom(needSns);
-      } else if (needSns) {
-        openSignupInfoSheet();
+      } else {
+        // 더 이상 물어볼 필요 없음(이미 답함/유입채널 이미 앎) → pending 정리하고 필요 시 SNS만
+        try { localStorage.removeItem('mh_heard_pending'); } catch (e) {}
+        if (isSignup && needSns) openSignupInfoSheet();
       }
+    } else if (isSignup && needSns) {
+      openSignupInfoSheet();
     }
   }).catch(function() {});
   renderLeaderboard();
