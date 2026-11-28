@@ -9602,7 +9602,12 @@ window.addEventListener('load', async function() {
       history.replaceState(null, '', url.toString());
       // ?signup=1은 1회성(소비 후 사라짐)이라, 가입 직후 화면을 못 보거나(구버전/강제종료) 답 안 하고 끈 경우
       // 다시는 안 떴다 → '물어보려던 의도'를 localStorage에 영속해 답할 때까지 다음 실행에도 재노출(mh_heard_pending).
-      try { localStorage.setItem('mh_heard_pending', '1'); } catch (e) {}
+      // + 신규가입(=새 계정)이면 기기의 온보딩 1회 플래그를 리셋: 탈퇴→같은 기기 재가입이나 공용기기 새 계정도 온보딩이 다시 뜨게.
+      try {
+        localStorage.setItem('mh_heard_pending', '1');
+        localStorage.removeItem('mh_heard_asked');
+        localStorage.removeItem('snsRegisterPrompted');
+      } catch (e) {}
     }
     // SNS 미등록 + 아직 한 번도 안내 안 받은 로그인 사용자에게만 SNS 시트 노출
     const needSns = currentUser && !(currentUser.urlPlatform && currentUser.urlId) && !_snsRegisterPrompted();
