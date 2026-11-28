@@ -42,15 +42,19 @@ class MainViewController: CAPBridgeViewController {
     private func loadWithSession() {
         guard let webView = self.webView else { loadWebView(); return }
         let serverURL = URL(string: "https://muhyeop.com")!   // = capacitor.config server.url
+        // ⚠️ iOS 캐시 무시 로드(2026-11-28): WKWebView가 no-store·app.js?v를 무시하고 구버전 index.html/app.js를
+        //    디스크 캐시에서 물던 문제(안드는 OTA 반영되는데 iOS만 stale → 유입경로 화면 등 신기능 미반영).
+        //    콜드스타트 첫 문서 로드를 reloadIgnoringLocalCacheData로 강제해 '항상 최신 index.html'을 받는다
+        //    (index.html이 최신이면 그 안의 최신 app.js?v/style.css?v로 하위 리소스도 최신). 서브리소스/이미지는
+        //    기존 캐시 유지(메인 문서만 강제라 콜드스타트 부담 최소). 로그인/비로그인 양쪽 경로 모두 적용.
+        var req = URLRequest(url: serverURL, cachePolicy: .reloadIgnoringLocalCacheData)
         if let value = CookieSync.persistedCookieValue() {
-            var req = URLRequest(url: serverURL)
             req.setValue("mhm_session=\(value)", forHTTPHeaderField: "Cookie")
-            NSLog("[CookieSync] cold-start load WITH session Cookie header (len=\(value.count))")
-            webView.load(req)
+            NSLog("[CookieSync] cold-start load WITH session Cookie header (len=\(value.count)), cache-ignored")
         } else {
-            NSLog("[CookieSync] cold-start load WITHOUT session (no persisted cookie)")
-            loadWebView()
+            NSLog("[CookieSync] cold-start load WITHOUT session (no persisted cookie), cache-ignored")
         }
+        webView.load(req)
     }
 
     // 앱-타깃 커스텀 플러그인은 자동발견 안 됨(Capacitor 6+) → 여기서 명시 등록. (CustomBrowser: 앱-스킴 조용히 취소 인앱브라우저, 아래)
@@ -198,6 +202,7 @@ enum ExtCookieJar {
             }
             guard let data = try? JSONSerialization.data(withJSONObject: arr) else { return }
             Keychain.set(data, for: key)
+            NSLog("[ExtCookieJar] snapshot: \(arr.count) external cookies saved")
         }
     }
     // 저장분을 저장소에 복원 주입한 뒤 completion(로드 트리거). 없으면 즉시 completion.
@@ -205,6 +210,7 @@ enum ExtCookieJar {
         guard let data = Keychain.get(key),
               let arr = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]],
               !arr.isEmpty else { completion(); return }
+        NSLog("[ExtCookieJar] restore: injecting \(arr.count) external cookies")
         let group = DispatchGroup()
         for d in arr {
             guard let name = d["name"] as? String, let value = d["value"] as? String,
@@ -217,6 +223,12 @@ enum ExtCookieJar {
                 let date = Date(timeIntervalSince1970: exp)
                 if date <= Date() { continue }   // 만료분 스킵
                 props[.expires] = date
+            } else {
+                // 세션 쿠키(만료 없음)는 WKWebView가 webview 해제/앱 종료 시 디스크에 안 남겨
+                // 재진입마다 재로그인 발생(디너의여왕 등 id/pw 로그인 — 네이버 OAuth는 naver.com
+                // 영구 쿠키+SSO라 무사). 복원 시 인위적 만료일(30일)을 부여해 영구 쿠키처럼 유지.
+                // (사이트에서 로그아웃하면 다음 스냅샷이 빈 blob로 전체교체 → 로그아웃도 자동 반영)
+                props[.expires] = Date().addingTimeInterval(30 * 24 * 3600)
             }
             guard let cookie = HTTPCookie(properties: props) else { continue }
             group.enter()
