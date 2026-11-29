@@ -9118,7 +9118,7 @@ function initSplash() {
 const APP_VERSION = '1.1.7';
 // 스토어 최신 버전(플랫폼마다 승인 시점이 달라 분리). 설치버전 < 해당 플랫폼 값이면 MY에 '앱 업데이트' 버튼.
 // 플랫폼이 다른데 하나로 묶으면 아직 승인 안 된 스토어로도 업데이트를 유도하게 됨 → iOS/안드 각각 라이브된 버전만 올릴 것.
-const LATEST_APP_VERSION_ANDROID = '1.1.6'; // 2026-11-13 Play 라이브(백버튼·외부세션·소셜로그인 수정)
+const LATEST_APP_VERSION_ANDROID = '1.1.7'; // 2026-11-29 Play 라이브(세션유지 + WebView 캐시 미사용 근본수정)
 const LATEST_APP_VERSION_IOS = '1.1.7';     // 2026-11-29 App Store 라이브(세션유지 + app.js 캐시 무시 근본수정)
 // ===== 안드로이드 하드웨어 백버튼 처리 (네이티브 MainActivity가 호출, 2026-11-12) =====
 // Capacitor 8 기본 BridgeActivity는 백을 WebView로 안 보내고 Activity를 바로 종료(=앱 꺼짐, kon님 제보).
