@@ -7283,14 +7283,15 @@ async function submitHeardFrom() {
   if (_heardThenSns) openSignupInfoSheet();
   _heardThenSns = false;
 }
-// 노출 게이트: 신규 로그인 + 아직 미응답 + 유입채널 미상(앱 또는 빈 값)일 때만.
-//  이미 ?ref로 채널을 아는 웹 유저(getSignupSrc가 채널명)에겐 안 묻는다.
+// 노출 게이트: 신규 로그인 + 아직 미응답이면 항상 노출(2026-11-29 원우씨 결정 '모두에게 띄우기').
+//  예전엔 유입채널 미상(앱/빈값)만 물었으나, referrer는 오인식될 수 있어(스레드→네이버검색 등) 자기응답으로
+//  교정+최대수집하려 채널 제한(src==='app'||'') 제거. referrer 분류(signup_source)는 참고값으로만 유지.
+//  (신규가입 1회성은 boot의 mh_heard_pending=?signup=1 가드가 담당 → 기존 유저엔 영향 없음)
 function _shouldAskHeard() {
   if (!currentUser) return false;
   if (currentUser.heardFrom) return false;
   try { if (localStorage.getItem('mh_heard_asked')) return false; } catch (e) {}
-  const src = getSignupSrc();
-  return src === 'app' || src === '';
+  return true;
 }
 
 // 로그아웃 버튼 → 회원탈퇴처럼 확인 바텀시트 먼저 노출
