@@ -42,6 +42,8 @@ module.exports = async function handler(req, res) {
   const hasNick = Object.prototype.hasOwnProperty.call(body, 'nickname');
   // 유입경로 질문(어떻게 알게 되셨어요?) — signup_source(가입경로)와 별도 컬럼
   const hasHeard = Object.prototype.hasOwnProperty.call(body, 'heardFrom');
+  // 유입경로 화면 '노출' 로깅(퍼널): openHeardFrom 시 {heardShown:true} 핑 → 떴지만 미응답(이탈) 구분용
+  const hasHeardShown = Object.prototype.hasOwnProperty.call(body, 'heardShown');
   const HEARD_CODES = ['naver', 'threads', 'kakao', 'instagram', 'google', 'daangn', 'referral', 'store', 'etc'];
 
   let finalPlatform = '', finalId = '', finalEmail = '', finalImage = '', finalNick = '', finalHeard = '', finalHeardText = '';
@@ -93,9 +95,10 @@ module.exports = async function handler(req, res) {
     await db.execute("ALTER TABLE users ADD COLUMN url_id TEXT DEFAULT ''");
   } catch (e) {}
   try { await db.execute("ALTER TABLE users ADD COLUMN profile_image TEXT"); } catch (e) {}
-  if (hasHeard) {
+  if (hasHeard || hasHeardShown) {
     try { await db.execute("ALTER TABLE users ADD COLUMN heard_from TEXT"); } catch (e) {}
     try { await db.execute("ALTER TABLE users ADD COLUMN heard_from_text TEXT"); } catch (e) {}
+    try { await db.execute("ALTER TABLE users ADD COLUMN heard_shown INTEGER DEFAULT 0"); } catch (e) {}
   }
 
   const sets = [], args = [];
@@ -104,6 +107,7 @@ module.exports = async function handler(req, res) {
   if (hasImage) { sets.push('profile_image = ?'); args.push(finalImage); }
   if (hasNick) { sets.push('nickname = ?'); args.push(finalNick); }
   if (hasHeard) { sets.push('heard_from = ?', 'heard_from_text = ?'); args.push(finalHeard, finalHeardText); }
+  if (hasHeardShown && body.heardShown) { sets.push('heard_shown = 1'); }   // 화면 떴음(1만 기록, 리셋 안 함)
   if (sets.length) {
     args.push(session.userId);
     await db.execute({ sql: `UPDATE users SET ${sets.join(', ')} WHERE id = ?`, args });

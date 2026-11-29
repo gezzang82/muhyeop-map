@@ -1879,7 +1879,9 @@ function inflowLabel(u) {
     if (code === 'etc' && u.heardFromText) return `${escHtml(base)} <span style="color:#777">(${escHtml(u.heardFromText)})</span>`;
     return escHtml(base);
   }
-  if (u && u.signupSource) return `<span style="color:#aaa" title="링크 기반 자동 추정(가입경로)">${escHtml(SIGNUP_SRC_LABELS[u.signupSource] || u.signupSource)}</span>`;
+  // 유입경로 화면은 떴으나 응답 없음 = 온보딩 중 이탈(다음 안 누름). 화면 아예 안 뜬 경우(heardShown=0)와 구분.
+  if (u && u.heardShown) return `<span style="color:#E8862A" title="유입경로 화면은 떴으나 미응답(다음 안 누르고 이탈)">이탈</span>`;
+  if (u && u.signupSource) return `<span style="color:#aaa" title="링크 기반 자동 추정(가입경로)·유입경로 화면 미노출">${escHtml(SIGNUP_SRC_LABELS[u.signupSource] || u.signupSource)}</span>`;
   return '<span style="color:#bbb">-</span>';
 }
 function getFilteredUsers() {

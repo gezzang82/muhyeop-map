@@ -7246,6 +7246,8 @@ function openHeardFrom(thenSns) {
   const inp = document.getElementById('heardEtcInput'); if (inp) inp.value = '';
   const btn = document.getElementById('heardNextBtn'); if (btn) btn.disabled = true;
   document.getElementById('heardFromOverlay').classList.add('open');
+  // 노출 로깅(퍼널): 화면 떴음을 서버에 1비트 기록 → '떴지만 미응답(이탈)' vs '아예 안 뜸' 구분(어드민). 로그인 유저만, fire-and-forget.
+  if (currentUser) { try { fetch('/api/auth/profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ heardShown: true }) }); } catch (e) {} }
 }
 function closeHeardFrom() {
   document.getElementById('heardFromOverlay').classList.remove('open');
