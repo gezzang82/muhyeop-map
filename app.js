@@ -2489,6 +2489,20 @@ function hideCenterLoading() {
   const el = document.getElementById('centerLoading');
   if (el) el.remove();
 }
+// 신규 가입 유입경로 판정 전, 메인 지도 클릭을 막는 블록 오버레이(흰 배경+스피너). heard(z2000)보다 위(2500)라
+//  판정 시 반드시 hideSignupGateBlock으로 제거해야 heard가 보인다(제거+openHeardFrom은 같은 동기 블록이라 깜빡임 없음).
+function showSignupGateBlock() {
+  if (document.getElementById('signupGateBlock')) return;
+  const el = document.createElement('div');
+  el.id = 'signupGateBlock';
+  el.style.cssText = 'position:fixed;inset:0;z-index:2500;background:#fff;display:flex;align-items:center;justify-content:center';
+  el.innerHTML = '<div class="center-loading-box"><span class="center-loading-spinner"></span></div>';
+  document.body.appendChild(el);
+}
+function hideSignupGateBlock() {
+  const el = document.getElementById('signupGateBlock');
+  if (el) el.remove();
+}
 function moveToMyLocation() {
   _suppressInitialLocation = true;  // 사용자 위치이동 시작 → 늦게 오는 초기 위치이동과 충돌 방지
   resetMapSearch();  // 현재 위치 누르면 검색 핀·FAB 제거 + 검색어 리셋
@@ -9599,8 +9613,14 @@ window.addEventListener('load', async function() {
   updateStatCount();
   renderAll();
   drainPendingPushNav(); // 지도+데이터 준비 완료 → 대기 중이던 푸시 탭 처리(콜드스타트)
-  showBannerPopup();
-  maybeShowAppInstall(); // 모바일웹이면 앱 설치 팝업(이벤트 팝업 뒤에 노출)
+  // 신규 가입(?signup=1)이면 유입경로 판정 전까지 메인을 클릭 못 하게 블록 오버레이로 덮는다(로그인→메인 잠깐 노출→유입경로 뜨던 '클릭 가능한 갭' 제거). 배너/앱설치도 판정 뒤로 보류(스택 방지).
+  const _signupBoot = new URL(location.href).searchParams.get('signup') === '1';
+  if (_signupBoot) {
+    showSignupGateBlock();
+  } else {
+    showBannerPopup();
+    maybeShowAppInstall(); // 모바일웹이면 앱 설치 팝업(이벤트 팝업 뒤에 노출)
+  }
   startLiveAlerts();
   hideAppLoading();
   // 스플래시(브랜드 애니)와 연동: 앱 준비됨을 알려 최소 노출시간만 채우고 즉시 내리게 함(초기 로딩 체감 단축).
@@ -9638,7 +9658,10 @@ window.addEventListener('load', async function() {
     } else if (isSignup && needSns) {
       openSignupInfoSheet();
     }
-  }).catch(function() {});
+    // 판정 완료: 신규가입 블록 해제(heard/SNS가 떴으면 그 밑에서 제거돼 heard가 노출, 없으면 메인 노출) + 보류했던 배너/앱설치 노출
+    hideSignupGateBlock();
+    if (_signupBoot) { showBannerPopup(); maybeShowAppInstall(); }
+  }).catch(function() { hideSignupGateBlock(); if (_signupBoot) { showBannerPopup(); maybeShowAppInstall(); } });
   renderLeaderboard();
   if (LEADERBOARD_ENABLED) setInterval(renderLeaderboard, 60000);
   initPush(); // 앱 푸시 초기화(네이티브만, 백그라운드)
