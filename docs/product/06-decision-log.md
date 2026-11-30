@@ -2,6 +2,11 @@
 
 ## 2026-11
 
+### 인앱 평점 요청(ASO 리뷰 수 레버) — Tier1 OTA 소프트 시트 (2026-11-30)
+- **배경**: 원우씨가 "스토어에서 '체험단/협찬' 검색 시 한참 아래"라고 관찰 → iTunes API로 점검 결과 **타이틀 "무협맵 - 협찬·체험단 지도"에 두 키워드 이미 포함(제목 ASO는 최적)**, 설명도 키워드 풍부. 진짜 병목 = **리뷰 4개**(랭킹 알고리즘이 리뷰 볼륨+설치속도를 크게 봄) + **인앱 평점요청 프롬프트가 아예 없음**(app.js/네이티브에 `requestReview`류 전무) → 유저가 자발적으로만 별점 남겨 소수에 머묾.
+- **결정/구현(Tier1, OTA)**: `maybePromptAppRate()` 신설 — **후기 등록 완료 직후(만족도 최고 순간, `submitReview` 성공부 +1.3s)** 공용 `showAlert` 2버튼 소프트 시트("앱이 도움 됐다면 별점 부탁 🙏" / 별점 남기기·다음에). '별점 남기기' → 플랫폼별 스토어 리뷰 딥링크(iOS `itms-apps://…id6794363402?action=write-review`, 안드 `market://details?id=com.muhyeop.app`). **게이트**: 네이티브 앱만(`isNativeApp`), 1회 수락 시 영구 스킵(`mh_rate_done`), 거부 시 30일 스누즈(`mh_rate_snooze`), 총 3회 노출 상한(`mh_rate_count`), 다른 오버레이 떠있으면(`_pushPromptBlocked`) 미룸. **app.js OTA라 스토어 심사 불필요**(배포만으로 적용·구버전 캐시는 1.1.7 보급과 함께). app.js?v=303.
+- **Tier2(후속, 다음 네이티브 빌드)**: 진짜 인앱 리뷰 API(iOS SKStoreReviewController / Play In-App Review) — 앱 이탈 0, 전환 더 좋음. 플러그인+리빌드 필요(`@capacitor/app` 추가와 묶기). **그 외 ASO 숙제**: iOS 키워드 필드(100자) 보조키워드(맛집체험단/서포터즈/기자단/블로그체험단 등 타이틀 중복 제외)·스크린샷 첫 2장(검색 노출)·Play 짧은/긴 설명 — App Store Connect/Play Console 직접 입력(코드 아님). [[frontend]]·[[reference_promo_channels]]·[[project_monitoring]].
+
 ### 가입 유입경로 직접 질문 화면(heard_from) + 어드민 유입 표시 기준 변경 (2026-11-28)
 - **배경**: 앱 설치 유입은 네이티브에 referrer/`?ref`가 없어 `signup_source`가 `'app'`으로만 찍혀 **출처가 깜깜**. → **신규 가입 직후 "무협맵, 어떻게 알게 되셨어요?"를 직접 1회 물어보는 화면** 신설(Figma 2267-75053 / PC 2278-75143).
 - **노출 게이트(`_shouldAskHeard`)**: 신규 가입(`signup=1`) + `currentUser.heardFrom` 없음 + `localStorage.mh_heard_asked` 없음 + **`getSignupSrc()`가 `'app'` 또는 `''`일 때만**(이미 `?ref`로 채널 아는 웹 가입은 스킵). **SNS 링크 등록 시트보다 먼저**(1탭이라 가벼움) → 저장 후 기존 `openSignupInfoSheet()`로 이어감. 1회성.

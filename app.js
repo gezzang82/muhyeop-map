@@ -2171,6 +2171,8 @@ async function submitReview() {
       loadReviews(_reviewFormPlaceId);
     }
     if (typeof _reviewAfterSubmit === 'function') { try { _reviewAfterSubmit(); } catch (e) {} }
+    // 후기 등록 완료(만족도 최고 순간) → 앱 평점 요청(1회성·앱만·스누즈). 토스트·폼닫힘 뒤에 뜨도록 지연.
+    setTimeout(function () { try { maybePromptAppRate(); } catch (e) {} }, 1300);
   } catch (e) { rvSetError('등록 중 오류가 발생했어요.'); btn.disabled = false; }
 }
 
@@ -9517,6 +9519,40 @@ async function initPush() {
 function _pushPromptBlocked() {
   const sel = ['#bannerPopupOverlay.show', '#alertPopupOverlay.open', '#noticeOverlay.open', '#noticeDetailOverlay.open', '.modal-overlay.open', '.mobile-sheet.show'];
   try { return sel.some(s => document.querySelector(s)); } catch (e) { return false; }
+}
+
+// ===== 앱 평점 요청(인앱 소프트 시트 → 스토어 리뷰 페이지 딥링크, 2026-11-30) =====
+// 스토어 랭킹의 핵심 레버가 '리뷰 수'인데 인앱 평점요청이 없어 리뷰가 소수에 머묾(iOS 4개) → 만족도 높은 순간
+//  (후기 등록 완료 직후)에 1회성 소프트 시트로 별점 유도. 네이티브 앱만(스토어 리뷰 대상), 거부 시 30일 스누즈,
+//  총 3회까지만 노출. app.js OTA라 배포만으로 적용(스토어 심사 불필요). Tier2(진짜 인앱리뷰 API)는 다음 네이티브 빌드.
+function _storeReviewUrl() {
+  const plat = detectPlatform();
+  const ua = navigator.userAgent || '';
+  if (plat === 'ios' || /iPhone|iPad|iPod/i.test(ua)) return 'itms-apps://apps.apple.com/kr/app/id6794363402?action=write-review';
+  if (plat === 'android' || /Android/i.test(ua)) return 'market://details?id=com.muhyeop.app';
+  return '';
+}
+function maybePromptAppRate() {
+  try {
+    if (!isNativeApp()) return;                                   // 스토어 리뷰 대상(앱)만, 웹 no-op
+    if (localStorage.getItem('mh_rate_done') === '1') return;     // 이미 별점 남김/영구 사양
+    if (_pushPromptBlocked()) return;                             // 다른 시트/모달 떠 있으면 다음 기회
+    const snooze = Number(localStorage.getItem('mh_rate_snooze') || 0);
+    if (snooze && Date.now() < snooze) return;                   // 거부 후 30일 스누즈
+    const cnt = Number(localStorage.getItem('mh_rate_count') || 0);
+    if (cnt >= 3) { localStorage.setItem('mh_rate_done', '1'); return; }  // 3회 노출했으면 그만
+    const url = _storeReviewUrl(); if (!url) return;
+    localStorage.setItem('mh_rate_count', String(cnt + 1));
+    // '다음에'(취소)는 콜백이 없어 오버레이만 닫히므로, 스누즈를 미리 깔아둔다. '별점 남기기'(확인) 시 done=1로 덮음(이후 영구 스킵).
+    try { localStorage.setItem('mh_rate_snooze', String(Date.now() + 30 * 86400000)); } catch (e) {}
+    showAlert('앱이 도움이 됐다면 별점 부탁드려요 🙏', '별점 하나가 더 많은 리뷰어에게 무협맵을 알려줘요.', {
+      header: '별점 남기기', twoButton: true, confirmText: '별점 남기기', cancelText: '다음에',
+      onConfirm: function () {
+        try { localStorage.setItem('mh_rate_done', '1'); } catch (e) {}
+        try { window.location.href = url; } catch (e) {}
+      }
+    });
+  } catch (e) {}
 }
 async function maybePromptPush() {
   if (!isNativeApp()) return;               // 앱 전용(웹 no-op)
