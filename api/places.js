@@ -122,12 +122,12 @@ function sigunguOf(addr) {
   return spec.length ? spec[spec.length - 1] : '';
 }
 function seoNotFound() { return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>찾을 수 없음 | 무협맵</title><meta name="robots" content="noindex"></head><body><p>페이지를 찾을 수 없어요. <a href="https://muhyeop.com/">무협맵 홈</a></p></body></html>'; }
-function seoPage({ title, desc, canonical, bodyHtml, jsonld }) {
+function seoPage({ title, desc, canonical, bodyHtml, jsonld, noindex }) {
   return `<!doctype html><html lang="ko"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${seoEsc(title)}</title>
 <meta name="description" content="${seoEsc(desc)}">
-<link rel="canonical" href="${seoEsc(canonical)}">
+${noindex ? '<meta name="robots" content="noindex,follow">\n' : ''}<link rel="canonical" href="${seoEsc(canonical)}">
 <meta property="og:title" content="${seoEsc(title)}"><meta property="og:description" content="${seoEsc(desc)}"><meta property="og:type" content="website"><meta property="og:url" content="${seoEsc(canonical)}">
 ${jsonld ? `<script type="application/ld+json">${jsonld.replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')}</script>` : ''}
 <style>body{font-family:-apple-system,'Apple SD Gothic Neo',sans-serif;max-width:720px;margin:0 auto;padding:20px;color:#222;line-height:1.6}h1{font-size:22px}h2{font-size:17px;margin-top:28px}a{color:#1a56db;text-decoration:none}ul{padding-left:0;list-style:none}li{padding:10px 0;border-bottom:1px solid #eee}.tag{display:inline-block;background:#f1f1f4;border-radius:6px;padding:1px 7px;font-size:12px;color:#555;margin-right:4px}.cta{display:inline-block;margin:18px 0;background:#e82a2d;color:#fff;padding:12px 20px;border-radius:10px;font-weight:700}.muted{color:#888;font-size:13px}</style>
@@ -179,7 +179,8 @@ async function renderSeo(req, res, db) {
 <p>${seoEsc(region)}에서 모집 중인 무료 협찬(체험단) ${n}곳을 모았어요. 내 주변 맛집·카페·뷰티·숙박 협찬을 지도에서 확인하세요.</p>
 <a class="cta" href="${SEO_BASE}/">지도에서 보기 →</a>
 ${n ? `<h2>모집 중인 협찬</h2><ul>${list}</ul>` : '<p>지금은 모집 중인 협찬이 없어요. 지도에서 다른 지역을 둘러보세요.</p>'}`;
-    res.status(200).send(seoPage({ title, desc, canonical, bodyHtml: body, jsonld }));
+    // 모집 중 협찬 0곳인 지역 페이지는 빈·유사 콘텐츠라 색인 제외(구글 '중복' 클러스터 방지). 협찬 뜨면 자동 재색인.
+    res.status(200).send(seoPage({ title, desc, canonical, bodyHtml: body, jsonld, noindex: n === 0 }));
     return;
   }
 
@@ -206,7 +207,10 @@ ${n ? `<h2>모집 중인 협찬</h2><ul>${list}</ul>` : '<p>지금은 모집 중
 <a class="cta" href="${SEO_BASE}/">무협맵 지도에서 보기 →</a>
 ${campHtml}${revHtml}
 ${(!camps.length && !revs.length) ? '<p>아직 등록된 협찬·후기가 없어요.</p>' : ''}`;
-    res.status(200).send(seoPage({ title, desc, canonical, bodyHtml: body, jsonld: JSON.stringify(jo) }));
+    // 활성 협찬·후기 둘 다 없는 빈 매장 페이지는 거의 동일한 보일러플레이트라 구글이 '중복'으로 묶음 → 색인 제외
+    //  (noindex,follow). 삭제가 아니라 색인만 빼는 거라 URL 유지 + 나중에 협찬/후기 생기면 자동 재색인.
+    const thin = !camps.length && !revs.length;
+    res.status(200).send(seoPage({ title, desc, canonical, bodyHtml: body, jsonld: JSON.stringify(jo), noindex: thin }));
     return;
   }
   res.status(404).send(seoNotFound());
