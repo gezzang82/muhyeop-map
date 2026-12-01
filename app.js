@@ -7205,6 +7205,8 @@ function openSignupDone() {
 }
 function closeSignupDone() {
   document.getElementById('signupDoneOverlay').classList.remove('open');
+  // 온보딩 종료(가입 완료) → 재방문 엔진 유도: '내 장소 알림' 1회(앱). done 오버레이 페이드아웃 뒤 노출.
+  setTimeout(function () { try { maybePromptMyPlaceAlarm(); } catch (e) {} }, 350);
 }
 
 /* ── 유입경로 질문(어떻게 알게 되셨어요?) — 신규 가입 온보딩 1회, SNS 등록 시트보다 먼저 ── */
@@ -9551,6 +9553,25 @@ function maybePromptAppRate() {
         try { localStorage.setItem('mh_rate_done', '1'); } catch (e) {}
         try { window.location.href = url; } catch (e) {}
       }
+    });
+  } catch (e) {}
+}
+
+// ===== 내 장소 알림 유도(가입 온보딩 마지막, 2026-12-01) =====
+// 재방문 엔진(하루요약 '내 장소 알림')의 대상이 ~70명뿐 → 가입 완료 직후 1회 '집·회사 등록' 유도로 대상 확대.
+//  앱 전용(푸시는 앱만), 1회성(mh_place_nudge_done), 이미 내 장소 있으면 스킵. '등록하기'→집 설정(저장 시
+//  ensurePushForMyPlaceAlarm가 OS권한+토큰 귀속까지 처리). closeSignupDone(온보딩 종료)에서 호출.
+function maybePromptMyPlaceAlarm() {
+  try {
+    if (!isNativeApp()) return;                                  // 푸시 대상(앱)만
+    if (!currentUser) return;
+    if (localStorage.getItem('mh_place_nudge_done') === '1') return;
+    if (_myPlaces && _myPlaces.length) { localStorage.setItem('mh_place_nudge_done', '1'); return; } // 이미 등록함
+    if (_pushPromptBlocked()) return;
+    localStorage.setItem('mh_place_nudge_done', '1');           // 1회성(수락/거부 무관)
+    showAlert('집·회사를 등록해보세요 🔔', '주변에 새 협찬이 뜨면 알림으로 알려드려요. 놓치지 않고 바로 신청할 수 있어요.', {
+      header: '내 장소 알림', twoButton: true, confirmText: '등록하기', cancelText: '나중에',
+      onConfirm: function () { try { openMlSetting('home'); } catch (e) {} }
     });
   } catch (e) {}
 }
