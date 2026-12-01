@@ -114,6 +114,9 @@ const EXCLUDED_VISIT_IPS = new Set(
 // SPA(JS렌더)는 네이버 Yeti·구글 크롤러에 콘텐츠가 안 잡혀, 지역·매장별 '사실필드+후기링크' HTML을 서버렌더해 롱테일 색인.
 // 노출은 사실필드(매장명·주소·카테고리·플랫폼·마감일)+후기 블로그 링크백만(법적 노선 동일), 이미지/원문 미복제.
 const SEO_BASE = 'https://muhyeop.com';
+// SEO 허브 지역(지역 페이지 상호 내부링크용): 활성 협찬 많고 '고유 이름'인 시군구 위주(중구/서구 등 모호명 제외).
+//  지역 페이지끼리 연결해 구글 크롤 확산 + 권위 전달. (sigunguOf가 내는 이름과 동일 표기여야 링크 유효)
+const SEO_HUB_REGIONS = ['강남구', '마포구', '송파구', '서초구', '영등포구', '광진구', '성동구', '종로구', '관악구', '분당구', '제주시', '해운대구', '부산진구', '수성구', '남양주시', '평택시'];
 function seoEsc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 function seoToday() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 function sigunguOf(addr) {
@@ -178,7 +181,8 @@ async function renderSeo(req, res, db) {
     const body = `<h1>${seoEsc(region)} 체험단·협찬</h1>
 <p>${seoEsc(region)}에서 모집 중인 무료 협찬(체험단) ${n}곳을 모았어요. 내 주변 맛집·카페·뷰티·숙박 협찬을 지도에서 확인하세요.</p>
 <a class="cta" href="${SEO_BASE}/">지도에서 보기 →</a>
-${n ? `<h2>모집 중인 협찬</h2><ul>${list}</ul>` : '<p>지금은 모집 중인 협찬이 없어요. 지도에서 다른 지역을 둘러보세요.</p>'}`;
+${n ? `<h2>모집 중인 협찬</h2><ul>${list}</ul>` : '<p>지금은 모집 중인 협찬이 없어요. 지도에서 다른 지역을 둘러보세요.</p>'}
+<h2>다른 지역 체험단</h2><p class="muted">${SEO_HUB_REGIONS.filter(r => r !== region).map(r => `<a href="${SEO_BASE}/r/${encodeURIComponent(r)}" style="margin-right:10px">${r}</a>`).join('')}</p>`;
     // 모집 중 협찬 0곳인 지역 페이지는 빈·유사 콘텐츠라 색인 제외(구글 '중복' 클러스터 방지). 협찬 뜨면 자동 재색인.
     res.status(200).send(seoPage({ title, desc, canonical, bodyHtml: body, jsonld, noindex: n === 0 }));
     return;
@@ -202,11 +206,15 @@ ${n ? `<h2>모집 중인 협찬</h2><ul>${list}</ul>` : '<p>지금은 모집 중
     // ⚠️ Review 구조화 데이터 제거(2026-11-26): 무협맵 후기는 별점(평점)이 없어, schema Review를
     //  reviewRating/aggregateRating 없이 내보내면 구글 서치콘솔이 '심각 문제'로 플래그(리뷰 리치스니펫 제외).
     //  평점 조작은 정책 위반이라 불가 → Review JSON-LD 자체를 빼고, 블로그 링크백은 HTML(revHtml, rel=nofollow)로만 유지.
+    // 지역 페이지로 내부 링크(SEO): 매장→소속 시군구 랜딩. 고아(orphan)였던 /r/ 페이지에 내부링크를 꽂아
+    //  구글 발견·색인·권위 전달을 높인다(매장 수만 페이지가 지역 페이지를 가리킴).
+    const region = sigunguOf(p.address);
+    const regionLink = region ? `<p><a href="${SEO_BASE}/r/${encodeURIComponent(region)}">${seoEsc(region)} 체험단·협찬 더 보기 →</a></p>` : '';
     const body = `<h1>${seoEsc(p.name)}</h1>
 <p class="muted">${seoEsc(p.address || '')} · ${seoEsc(cat)}</p>
 <a class="cta" href="${SEO_BASE}/">무협맵 지도에서 보기 →</a>
 ${campHtml}${revHtml}
-${(!camps.length && !revs.length) ? '<p>아직 등록된 협찬·후기가 없어요.</p>' : ''}`;
+${(!camps.length && !revs.length) ? '<p>아직 등록된 협찬·후기가 없어요.</p>' : ''}${regionLink}`;
     // 활성 협찬·후기 둘 다 없는 빈 매장 페이지는 거의 동일한 보일러플레이트라 구글이 '중복'으로 묶음 → 색인 제외
     //  (noindex,follow). 삭제가 아니라 색인만 빼는 거라 URL 유지 + 나중에 협찬/후기 생기면 자동 재색인.
     const thin = !camps.length && !revs.length;
