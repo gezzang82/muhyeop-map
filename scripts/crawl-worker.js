@@ -262,6 +262,38 @@ async function pass() {
   return { collected, more, remaining };
 }
 
+// 월 1회 만료 캠페인 자동 정리(2026-12-01). 크롤러가 매일 쌓아 60일 지나면 또 만료되므로 수동 purge를 자동화.
+//  scrape_state 'campaign_purge' last_max_id=YYYYMM로 '이번 달 이미 함' 가드(기기 꺼져 있어도 다음 달 1회).
+//  삭제: 마감 N일+ 지난 날짜형 OR 상시(빈값) 등록 N일+ 지난 것. 활성·상시유효 불변. campaign_events도 함께.
+//  보존 PURGE_RETAIN_DAYS(기본 60·최소 14). 안전가드: 삭제대상이 활성×5 넘으면 중단(기준 오류 방어).
+async function maybeMonthlyPurge(db) {
+  const now = new Date(Date.now() + 9 * 3600000); // KST
+  const ym = now.getUTCFullYear() * 100 + (now.getUTCMonth() + 1); // YYYYMM
+  try {
+    const cur = (await db.execute(`SELECT last_max_id FROM scrape_state WHERE platform='campaign_purge'`)).rows[0];
+    if (cur && Number(cur.last_max_id) >= ym) return; // 이번 달 이미 실행
+  } catch (e) { return; }
+  const DAYS = Math.max(14, parseInt(process.env.PURGE_RETAIN_DAYS, 10) || 60);
+  const WHERE = `((deadline != '' AND deadline IS NOT NULL AND deadline < date('now','+9 hours','-${DAYS} day'))
+    OR ((deadline='' OR deadline IS NULL) AND created_at < datetime('now','-${DAYS} days')))`;
+  const ids = (await db.execute(`SELECT id FROM campaigns WHERE ${WHERE}`)).rows.map(r => Number(r.id));
+  if (!ids.length) { // 지울 게 없어도 이번 달 가드는 세워 매 패스 재조회 방지
+    await db.execute({ sql: `INSERT INTO scrape_state(platform,last_max_id,last_run_at) VALUES('campaign_purge',?,datetime('now')) ON CONFLICT(platform) DO UPDATE SET last_max_id=excluded.last_max_id, last_run_at=excluded.last_run_at`, args: [ym] });
+    return;
+  }
+  const active = Number((await db.execute(`SELECT COUNT(*) n FROM campaigns WHERE COALESCE(hidden,0)=0 AND (deadline='' OR deadline IS NULL OR deadline>=date('now','+9 hours'))`)).rows[0].n);
+  if (ids.length > active * 5) { console.error(`  [${ts()}] ⚠️ 월간 purge 중단: 삭제대상 ${ids.length} > 활성 ${active}×5 (기준 이상 — 수동 점검 필요)`); return; }
+  const chunk = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; };
+  let delC = 0, delE = 0;
+  for (const part of chunk(ids, 2000)) {
+    const ph = part.map(() => '?').join(',');
+    const er = await db.execute({ sql: `DELETE FROM campaign_events WHERE campaign_id IN (${ph})`, args: part }); delE += er.rowsAffected || 0;
+    const cr = await db.execute({ sql: `DELETE FROM campaigns WHERE id IN (${ph})`, args: part }); delC += cr.rowsAffected || 0;
+  }
+  await db.execute({ sql: `INSERT INTO scrape_state(platform,last_max_id,last_run_at) VALUES('campaign_purge',?,datetime('now')) ON CONFLICT(platform) DO UPDATE SET last_max_id=excluded.last_max_id, last_run_at=excluded.last_run_at`, args: [ym] });
+  console.log(`  [${ts()}] 🗑 월간 만료정리: 캠페인 ${delC} · 이벤트 ${delE} 삭제 (보존 ${DAYS}일)`);
+}
+
 (async () => {
   console.log(`크롤 워커 시작 — 지역: ${regions.join(', ')} · 최소대기 ${minWaitSec}s (Ctrl+C로 종료)`);
   if (!process.env.OPENAI_API_KEY) console.log('⚠️  OPENAI_API_KEY 없음 → 신규매장은 자동등록 대신 검수큐로 갑니다(.env.local에 추가 권장).');
@@ -271,6 +303,8 @@ async function pass() {
       if (stopping) break;
       // 어드민 대시보드 통계를 미리 계산해 DB 캐시에 저장(콜드스타트에도 대시보드 즉시). 실패해도 무시.
       try { await refreshStatsCache(db); } catch (e) {}
+      // 월 1회 만료 캠페인 자동 정리(내부 YYYYMM 가드). 실패해도 무시.
+      try { await maybeMonthlyPurge(db); } catch (e) { console.error(`  [${ts()}] 월간 purge 오류: ${e.message}`); }
       // 하루 1회 요약 푸시(PUSH_SEND_ENABLED=1 + 서비스계정 있을 때만). 매 패스 체크하되 발송 시각/1일1회는 내부 가드. 실패해도 무시.
       if (process.env.PUSH_SEND_ENABLED === '1') {
         try { const dg = await notifyDailyDigest(db); if (dg.devices) console.log(`  [${ts()}] 하루요약 푸시: ${dg.devices}개 기기 (신규 후보 ${dg.candidates})`); } catch (e) { console.error(`  [${ts()}] 푸시 오류: ${e.message}`); }
