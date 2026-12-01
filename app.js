@@ -5307,7 +5307,7 @@ function renderOperatorDash() {
   if (!content || !_odData) return;
   const d = _odData;
   content.innerHTML = [
-    odRenderCore(d), odRenderMember(d), odRenderContent(d), odRenderPush(d), odRenderCampPerf(d),
+    odRenderCore(d), odRenderGrowth(d), odRenderMember(d), odRenderContent(d), odRenderPush(d), odRenderCampPerf(d),
     odRenderVisitInflow(d), odRenderBehavior(d), odRenderApp(d), odRenderRanking(d)
   ].join('');
 }
@@ -5376,6 +5376,41 @@ function odRenderCore(d) {
     + '<p class="od-card-foot">누적 방문(PV) ' + odNum(v.totalPv) + '</p>'
     + '</div>';
   return odSecHead('core', '핵심 지표', '가장 중요한 지표부터') + campCard + hero + member + visit;
+}
+
+// ①-b 성장 & 리텐션 — 증가율(전주 대비) + 누적 회원 추이 + 리텐션 요약(WAU/재방문) (2026-12-01)
+function odRenderGrowth(d) {
+  const sp = (d.visit && d.visit.spark) || {};
+  const w = (sp.signup && sp.signup.week) || [];     // [{label,val}] 오래된→최신(마지막=진행중 주)
+  const rs = (d.visit && d.visit.retentionSummary) || {};
+  const m = d.members || {};
+  const total = Number(rs.members || m.total || 0);
+  const wau = odPct(rs.active7, total), retRate = odPct(rs.everReturned, total);
+  // 누적 회원 역산: 최신주=전체회원, 뒤로 가며 그 다음주 가입분 차감
+  let cumSeries = [];
+  if (w.length && total) {
+    const cum = new Array(w.length); cum[w.length - 1] = total;
+    for (let i = w.length - 2; i >= 0; i--) cum[i] = cum[i + 1] - Number(w[i + 1].val || 0);
+    cumSeries = w.map((x, i) => ({ label: x.label, val: Math.max(0, cum[i]) }));
+  }
+  // 최근 '완성주'(마지막은 진행중이라 제외) 전주 대비 증가율
+  let gTxt = '', gUp = true, gVal = 0;
+  if (w.length >= 3) {
+    const cur = Number(w[w.length - 2].val || 0), prev = Number(w[w.length - 3].val || 0);
+    gVal = cur;
+    if (prev > 0) { const g = Math.round((cur - prev) / prev * 100); gUp = g >= 0; gTxt = (g >= 0 ? '+' : '') + g + '%'; }
+  }
+  const trio = '<div class="od-trio">'
+    + '<div class="od-trio-i"><b class="od-big od-purple">' + odNum(total) + '</b><span>누적 회원</span></div>'
+    + '<div class="od-trio-i"><b class="od-big">' + wau + '%</b><span>주간활동 WAU</span></div>'
+    + '<div class="od-trio-i"><b class="od-big">' + retRate + '%</b><span>재방문</span></div></div>';
+  const gline = gTxt ? '<p class="od-card-foot" style="margin-top:12px">증가율 = 전주 대비. 최근 완성주 가입 <b>' + odNum(gVal) + '명</b> · '
+    + '<b style="color:' + (gUp ? '#1F9D57' : '#E82A2D') + '">' + gTxt + '</b> <span style="opacity:.6">(맨 끝 주 진행 중)</span></p>' : '';
+  const cumChart = cumSeries.length ? '<p class="od-card-foot" style="margin:12px 0 4px">누적 회원 추이(주)</p>' + odSpark(cumSeries, '#7B61FF', '누적 회원') : '';
+  const card = '<div class="od-card">'
+    + odCardHead('members', '#7B61FF', '성장 & 리텐션', '증가율 · 누적 회원 · 재방문', '')
+    + trio + gline + cumChart + '</div>';
+  return odSecHead('members', '성장 & 리텐션', '얼마나 빨리 크고, 얼마나 붙어있나') + card;
 }
 
 // ② 콘텐츠 & 활동

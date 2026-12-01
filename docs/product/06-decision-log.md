@@ -2,6 +2,11 @@
 
 ## 2026-12
 
+### 운영자 대시보드 '성장 & 리텐션' 카드 (2026-12-01)
+- **배경**: 성장 판단엔 방문·가입 절대수뿐 아니라 **증가율(전주 대비)·누적 추이·리텐션**이 필요. 아티팩트로 성장 그래프를 보여준 뒤 "앱 대시보드에 상설로" 요청 → od 카드로 상설화.
+- **구현**: 서버 `places.js ?visit=stats`에 **`retentionSummary`**(전체회원·가입후 1회+재방문·최근7일활동, `user_visits` EXISTS 집계, 캐시됨) 추가. 주간 가입/UV 시계열은 이미 `spark.signup.week`/`spark.uv.week`로 있어 재사용. 클라 `odRenderGrowth(d)` 신설(odRenderCore 다음) — **누적회원·WAU%·재방문% 트리오 + 전주대비 증가율 라인 + 누적회원 추이 스파크(역산)**. 기존 경량 `odSpark` 재사용(Chart.js 미도입=앱 경량 유지). 마지막 주는 진행중이라 증가율 계산서 제외. app.js?v=305.
+- **참고 아티팩트**(원우씨 전용): 주간 성장 대시보드 claude.ai/artifact/5gYc9UgxMBDaFoGeofmvEg. [[frontend]]·[[api-db]] visit=stats·[[admin]].
+
 ### 만료 캠페인 정리 자동화 — 크롤러 월 1회 purge (2026-12-01)
 - **배경**: 만료 캠페인 정리(`scripts/purge-expired-campaigns.js`)가 수동이라 2026-11-07 1회 후 안 돌아, 24일 만에 만료분 ~1만 재누적(29.1만). "진행중이냐"는 원우씨 확인 → **자동이 아님** 판명. 수동 재실행(2026-12-01): 290,995→280,427(만료 10,568 + 이벤트 3,695 삭제, 활성 37,649 불변).
 - **자동화**: `crawl-worker.js`에 `maybeMonthlyPurge(db)` 추가 — 메인 루프 `refreshStatsCache` 직후 호출. **`scrape_state 'campaign_purge'` last_max_id=YYYYMM 가드로 월 1회**(기기 꺼져 있어도 다음 달 1회 보장). 보존 `PURGE_RETAIN_DAYS`(기본 60·최소 14). 삭제 WHERE는 수동 스크립트와 동일(마감 N일+ 지난 날짜형 OR 상시 등록 N일+). **안전가드: 삭제대상 > 활성×5면 중단**(기준 오류로 활성까지 긁힘 방어). campaign_events 함께 삭제. ⚠️ **크롤러 재시작해야 반영**(로컬 장기 프로세스). 수동 스크립트도 유지(즉시 실행용). [[api-db]] campaigns purge·[[15-operations]].

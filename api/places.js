@@ -530,8 +530,18 @@ module.exports = async function handler(req, res) {
           month: mkSeries(await okRows("SELECT substr(uv.visit_date,1,7) AS k, COUNT(DISTINCT uv.user_id) AS v FROM user_visits uv JOIN users u ON u.id=uv.user_id WHERE date(u.created_at,'+9 hours') < uv.visit_date GROUP BY k ORDER BY k DESC LIMIT 12"), moLabel),
         },
       };
+      // 리텐션 요약(운영자 대시보드 성장 카드용): 전체 회원 / 가입 후 1회+ 재방문 / 최근 7일 활동.
+      //  EXISTS 서브쿼리는 user_visits(user_id,visit_date) UNIQUE 인덱스로 처리(빠름), 응답은 캐시됨.
+      let retentionSummary = { members: 0, everReturned: 0, active7: 0 };
+      try {
+        const rs = (await db.execute(`SELECT COUNT(*) members,
+          SUM(CASE WHEN EXISTS(SELECT 1 FROM user_visits v WHERE v.user_id=u.id AND v.visit_date > date(u.created_at,'+9 hours')) THEN 1 ELSE 0 END) ever_ret,
+          SUM(CASE WHEN EXISTS(SELECT 1 FROM user_visits v WHERE v.user_id=u.id AND v.visit_date >= date('now','+9 hours','-7 days')) THEN 1 ELSE 0 END) act7
+          FROM users u`)).rows[0] || {};
+        retentionSummary = { members: Number(rs.members || 0), everReturned: Number(rs.ever_ret || 0), active7: Number(rs.act7 || 0) };
+      } catch (e) {}
       const vsPayload = {
-        spark,
+        spark, retentionSummary,
         gnbToday, gnbTotal, cmSegToday, cmSegTotal, appInstallToday, appInstallTotal, storeDownloads,
         reviewkingToday, reviewkingTotal,
         searchToday, searchTotal, recentSearches,
