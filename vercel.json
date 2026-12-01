@@ -2,7 +2,13 @@
   "functions": {
     "api/campaigns.js": {
       "maxDuration": 300
-    }
+    },
+    "api/auth/me.js": { "memory": 512 },
+    "api/auth/login.js": { "memory": 512 },
+    "api/auth/callback.js": { "memory": 512 },
+    "api/auth/logout.js": { "memory": 512 },
+    "api/auth/profile.js": { "memory": 512 },
+    "api/auth/delete-account.js": { "memory": 512 }
   },
   "headers": [
     {
