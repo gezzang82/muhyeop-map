@@ -6035,6 +6035,7 @@ function openMyAlarmSetting() {
   const sticky = document.getElementById('alarmStickyHeader'); if (sticky) sticky.classList.remove('show');
   const body = document.getElementById('alarmBody'); if (body) body.scrollTop = 0;
   ['alarmAll', 'alarmNewCampaign', 'alarmCommunity', 'alarmEvent'].forEach(id => { const cb = document.getElementById(id); if (cb) cb.checked = getAlarmPref(id); });
+  const charCb = document.getElementById('charShow'); if (charCb) charCb.checked = getMapCharOn();  // 지도 알림 캐릭터 표시
   refreshAlarmPermBanner();
   applyAlarmGate();
   document.getElementById('alarmOverlay').classList.add('open');
@@ -8632,6 +8633,7 @@ function getEulReul(word) {
 
 let _liveBubblePlaceId = null;
 function showLiveBubble(data) {
+  if (!getMapCharOn()) return;  // 지도 알림 캐릭터 OFF면 말풍선도 안 띄움(예약된 콜백 포함 가드)
   const bubble = document.getElementById('liveBubble');
   const text = document.getElementById('liveBubbleText');
   if (!bubble || !text) return;
@@ -8679,7 +8681,21 @@ async function renderLeaderboard() {
   } catch (e) {}
 }
 
+// 지도 알림 캐릭터 표시 on/off (MY > 알림설정 > '지도 알림 캐릭터'). 기본 ON. 끄면 캐릭터·말풍선 숨기고 스케줄 중단.
+function getMapCharOn() { try { return localStorage.getItem('mh_hide_live') !== '1'; } catch (e) { return true; } }
+function onMapCharToggle() {
+  const cb = document.getElementById('charShow');
+  const on = cb ? cb.checked : true;
+  try { if (on) localStorage.removeItem('mh_hide_live'); else localStorage.setItem('mh_hide_live', '1'); } catch (e) {}
+  const bubble = document.getElementById('liveBubble'); if (bubble) bubble.classList.remove('show');
+  startLiveAlerts();  // on=재시작 / off=숨기고 종료(내부 getMapCharOn 체크)
+}
+let _liveInterval = null;
 function startLiveAlerts() {
+  if (_liveInterval) { clearInterval(_liveInterval); _liveInterval = null; }  // 중복 스케줄 방지(토글 재시작 포함)
+  const alertEl = document.getElementById('liveAlert');
+  if (!getMapCharOn()) { if (alertEl) alertEl.style.display = 'none'; return; }  // 꺼짐: 캐릭터 숨기고 종료
+  if (alertEl) alertEl.style.display = '';
   const charEl = document.getElementById('liveCharacter');
   if (charEl) charEl.src = getChFrames()[0];
   _liveMessages = buildLiveMessagePool();
@@ -8690,7 +8706,7 @@ function startLiveAlerts() {
       showLiveBubble(_liveMessages[i % _liveMessages.length]);
     }, delay);
   });
-  setInterval(() => {
+  _liveInterval = setInterval(() => {
     _liveIdx = (_liveIdx + 1) % _liveMessages.length;
     showLiveBubble(_liveMessages[_liveIdx]);
   }, 90000);
