@@ -1767,9 +1767,12 @@ function renderRecPanel(pid) {
       <div class="rc-tagcounts">${tagHtml}</div>
       ${btn}
     </div>`;
-    // 패널은 absolute 레이어라 시트 높이를 못 키움 → 보이는 pane에 패널 높이만큼만 min-height(버퍼X) → 시트가 딱 맞고
-    //  밑 여백 과하지 않게. (모바일은 패널top≈pane top이라 offsetHeight가 거의 정확)
-    if (activePane) requestAnimationFrame(() => { const h = panel.offsetHeight; if (h) activePane.style.minHeight = h + 'px'; });
+    // 모바일: 패널은 absolute 레이어라 시트 높이를 못 키움 → 보이는 pane에 패널 높이만큼 min-height 예약(시트가 딱 맞게).
+    //  PC: 패널을 카드 흐름(in-flow)에 넣어 카드가 자연히 자람(아래 @media) → 예약하면 빈 공간이라 안 함(기존 예약은 해제).
+    requestAnimationFrame(() => {
+      if (isMobileView()) { if (activePane) { const h = panel.offsetHeight; if (h) activePane.style.minHeight = h + 'px'; } }
+      else { if (campPane) campPane.style.minHeight = ''; if (revPane) revPane.style.minHeight = ''; }
+    });
   });
 }
 
@@ -1832,8 +1835,15 @@ function openRecommendSheet(pid, opts) {
   if (sub) sub.textContent = '추천 포인트를 하나 이상 골라주세요';
   const btn = document.getElementById('recSheetSubmit');
   if (btn) btn.textContent = editing ? '수정하기' : '추천하기';
-  const cancelLink = document.getElementById('recSheetCancel');
-  if (cancelLink) cancelLink.hidden = !(editing && !isBatch);  // 취소는 매장상세 수정에서만
+  const cancelBtn = document.getElementById('recSheetCancel');
+  if (cancelBtn) {
+    if (isBatch) { cancelBtn.hidden = true; }   // 블로그 배치는 좌측 취소 없음(블로그 모달 흐름 유지)
+    else {
+      cancelBtn.hidden = false;                                  // 추천하기 좌측에 항상 취소 노출
+      cancelBtn.textContent = editing ? '추천 취소' : '취소';      // 수정 상태=추천 취소(삭제) / 첫 추천=취소(닫기)
+      cancelBtn.onclick = editing ? cancelRecommend : function () { closeRecommendSheet(); };
+    }
+  }
   recSheetSyncBtn();
   if (!isBatch) _lowerDetailSheetForRec();   // 상세 시트에서 열렸으면 상세를 내리고(겹침 방지)
   const ov = document.getElementById('recSheetOverlay');
