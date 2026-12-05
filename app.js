@@ -407,7 +407,7 @@ function setSelectedMarker(placeId) {
   const place = places.find(p => p.id === placeId);
   if (!entry || !place) return;
   entry.marker.setIcon({
-    content: `<div class="map-pin map-pin-selected">${getPlacePin(place, true)}${recPinBadge(place)}</div>`,
+    content: `<div class="map-pin map-pin-selected">${getPlacePin(place, true)}</div>`,   // 선택(열린) 핀은 👍 배지 생략 — 이미 상세에서 추천 정보 노출
     anchor: new naver.maps.Point(24, 45)
   });
   entry.marker.setZIndex(1000);
