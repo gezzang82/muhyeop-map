@@ -1364,7 +1364,9 @@ function renderMarkers() {
       const marker = new naver.maps.Marker({
         position: new naver.maps.LatLng(pos.lat, pos.lng),
         map,
-        icon: { content: `<div class="map-pin">${icon}${recPinBadge(place)}</div>`, anchor: new naver.maps.Point(17, 17) }
+        icon: { content: `<div class="map-pin">${icon}${recPinBadge(place)}</div>`, anchor: new naver.maps.Point(17, 17) },
+        // 추천 핀은 이웃 핀보다 위로(겹칠 때 배지만 떠 보이지 않게 핀 전체가 상위에 노출)
+        zIndex: place.recCount > 0 ? 60 : undefined
       });
       naver.maps.Event.addListener(marker, 'click', () => {
         if (isMobileView()) openMobileSheet(place); else openPcCard(place);
@@ -1771,12 +1773,10 @@ function renderRecPanel(pid) {
       <div class="rc-tagcounts">${tagHtml}</div>
       ${btn}
     </div>`;
-    // 모바일: 패널은 absolute 레이어라 시트 높이를 못 키움 → 보이는 pane에 패널 높이만큼 min-height 예약(시트가 딱 맞게).
-    //  PC: 패널을 카드 흐름(in-flow)에 넣어 카드가 자연히 자람(아래 @media) → 예약하면 빈 공간이라 안 함(기존 예약은 해제).
-    requestAnimationFrame(() => {
-      if (isMobileView()) { if (activePane) { const h = panel.offsetHeight; if (h) activePane.style.minHeight = h + 'px'; } }
-      else { if (campPane) campPane.style.minHeight = ''; if (revPane) revPane.style.minHeight = ''; }
-    });
+    // 패널은 absolute overlay(리스트 위로 뜸)라 그 자체로는 카드/시트 높이를 못 키움 →
+    //  보이는 pane에 패널 높이만큼 min-height 예약 → 카드가 패널을 '덮는 만큼'만 자람(스택 아님).
+    //  PC·모바일 공용. (패널은 .rc-panel-in max-height 380으로 캡돼 과도한 성장 없음)
+    if (activePane) requestAnimationFrame(() => { const h = panel.offsetHeight; if (h) activePane.style.minHeight = h + 'px'; });
   });
 }
 

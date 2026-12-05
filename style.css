@@ -5122,22 +5122,12 @@ body.pc-community-mode .sc-cmt-bar { display: none !important; }
   .rc-sheet-panel.show, .rc-gate-panel.show { transform: translate(-50%, -50%) scale(1); }
   .rc-sheet-panel { padding: 24px 20px 20px; }   /* 팝업이라 하단 safe-area 불필요 */
   .rc-gate-btns { padding: 0 20px 20px; }
-  /* PC 집계 패널: absolute 레이어(카드 밖 삐져나옴) 대신 '카드 흐름 안'으로 → 상세 박스가 같이 자람.
-     탭 행을 wrap시켜 패널을 탭 아래 전체폭 블록으로 떨어뜨림. */
-  .rv-tabs-row { flex-wrap: wrap; }
-  .rc-panel { position: static; width: 100%; margin-top: 8px; top: auto; left: auto; right: auto; }
-  /* 패널이 흐름에 들어가며 카드가 길어질 수 있음 → 카드 최대높이(뷰포트-32) 안에서
-     헤더·탭·패널은 고정, '캠페인/후기 리스트(rv-tab-body)'만 스크롤(기존 360 리스트 상한과 동일 취지). */
-  .pc-card .info-window { max-height: calc(100dvh - 32px); display: flex; flex-direction: column; }
-  .pc-card .info-window > .iw-place,
-  .pc-card .info-window > .iw-meta-founder,
-  .pc-card .info-window > .rv-tabs-row,
-  .pc-card .info-window > .rv-line { flex: 0 0 auto; }
-  .pc-card .info-window > .rv-tab-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-  /* 스크롤은 tab-body가 담당 → 리스트 자체 상한은 해제(이중 스크롤 방지) */
-  .pc-card .iw-campaigns-wrap { max-height: none; overflow: visible; }
-  .pc-card .info-window .rv-pane-review { max-height: none; overflow: visible; }
 }
+/* 집계 패널은 '리스트 위로 뜨는 overlay'(카드 안에서 리스트를 덮음) → 패널을 열어도 카드가
+   길어지지 않음(카드 높이 = 헤더+탭+max(리스트,패널)). 패널이 리스트보다 커도 삐져나오지
+   않게 내부 스크롤로 캡. renderRecPanel이 보이는 pane에 패널 높이만큼 min-height를 예약해
+   카드가 패널을 담되, 캡(380)으로 과도한 성장 방지. PC·모바일 공용. */
+.rc-panel-in { max-height: 380px; overflow-y: auto; }
 
 /* 후기 탭 안 '후기 등록' 버튼 (탭 행에서 이동) */
 .rv-pane-register {
