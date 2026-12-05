@@ -1841,12 +1841,9 @@ function openRecommendSheet(pid, opts) {
   if (btn) btn.textContent = editing ? '수정하기' : '추천하기';
   const cancelBtn = document.getElementById('recSheetCancel');
   if (cancelBtn) {
-    if (isBatch) { cancelBtn.hidden = true; }   // 블로그 배치는 좌측 취소 없음(블로그 모달 흐름 유지)
-    else {
-      cancelBtn.hidden = false;                                  // 추천하기 좌측에 항상 취소 노출
-      cancelBtn.textContent = editing ? '추천 취소' : '취소';      // 수정 상태=추천 취소(삭제) / 첫 추천=취소(닫기)
-      cancelBtn.onclick = editing ? cancelRecommend : function () { closeRecommendSheet(); };
-    }
+    cancelBtn.hidden = false;                                    // 추천하기 좌측에 항상 취소 노출(배치 포함)
+    if (!isBatch && editing) { cancelBtn.textContent = '추천 취소'; cancelBtn.onclick = cancelRecommend; }   // 매장상세 수정=추천 취소(삭제)
+    else { cancelBtn.textContent = '취소'; cancelBtn.onclick = function () { closeRecommendSheet(); }; }       // 첫 추천·배치=취소(닫기)
   }
   recSheetSyncBtn();
   if (!isBatch) _lowerDetailSheetForRec();   // 상세 시트에서 열렸으면 상세를 내리고(겹침 방지)
