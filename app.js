@@ -4763,28 +4763,30 @@ function biRowHtml(it, i) {
         <div class="bi-store-nmrow"><img class="bi-store-pin" src="${pinSrc}" width="20" height="20" alt=""><span class="bi-store-name">${rvEsc(name)}</span></div>
         <p class="bi-store-addr">${rvEsc(addr || '')}</p>
       </div>`;
+  // 매장 후보(auto 또는 confirm 제안)가 있으면 추천 버튼 — 박스 '안'에 들어감(Figma 2368:75959). 매장없음만 버튼 없음.
+  // ⚠️ 추천 기능 공개 전 운영자 QA 전용 → isOperator()만.
+  const recBtn = (isOperator() && it._placeId && st)
+    ? (it._recTags && it._recTags.length
+        ? `<button class="bi-rec-btn done" onclick="biOpenRec(${i})"><span class="rc-check">✓</span> 추천 완료</button>`
+        : `<button class="bi-rec-btn" onclick="biOpenRec(${i})"><span class="rc-emoji">👍</span> 이 매장을 추천해요</button>`)
+    : '';
   let storeBox = '';
-  if (needChange) {  // 확인 필요(미확정): amber 박스 + 변경 버튼 + 안내 (Figma 2001:59309)
+  if (needChange) {  // 확인 필요(미확정): amber 박스 + 변경 버튼 + 안내 + (운영자)추천 버튼 (Figma 2001:59309 / 75959)
     storeBox = `<div class="bi-store-box bi-store-box-warn">
       <div class="bi-store-head">
         ${storeCol('image/ic_pin_amber.svg', st ? st.name : (it.store || '매장 미매칭'), st ? st.address : '')}
         <button class="bi-change-btn" onclick="biOpenStore(${i})">변경</button>
       </div>
       <p class="bi-store-hint">지역이 달라 매장 확인이 필요해요</p>
+      ${recBtn}
     </div>`;
-  } else if (resolved) {  // 자동매칭 / 확정됨: 매칭 박스(빨강 핀, Figma 2001:59292)
+  } else if (resolved) {  // 자동매칭 / 확정됨: 매칭 박스(빨강 핀) + (운영자)추천 버튼 (Figma 2001:59292 / 75959)
     storeBox = `<div class="bi-store-box bi-store-box-ok">
       ${storeCol('image/ic_pin_matched.svg', st.name, st.address)}
       ${it.confidence === 'confirm' ? `<button class="bi-change-btn" onclick="biOpenStore(${i})">변경</button>` : ''}
+      ${recBtn}
     </div>`;
   }
-  // 매칭 확정(resolved)된 행만 '이 매장을 추천해요' 인라인 버튼. 추천하면 '추천 완료'로 바뀌고 후기 체크 ON 고정.
-  // ⚠️ 추천 기능 공개 전 운영자 QA 전용 → isOperator()만.
-  const recBtn = (resolved && isOperator())
-    ? (it._recTags && it._recTags.length
-        ? `<button class="bi-rec-btn done" onclick="biOpenRec(${i})"><span class="rc-check">✓</span> 추천 완료</button>`
-        : `<button class="bi-rec-btn" onclick="biOpenRec(${i})"><span class="rc-emoji">👍</span> 이 매장을 추천해요</button>`)
-    : '';
   return `<div class="bi-row${it._checked ? ' on' : ''}" data-i="${i}">
     <label class="bi-check"><input type="checkbox"${it._checked ? ' checked' : ''} onchange="biToggleItem(${i}, this.checked)"><span class="bi-check-box"></span></label>
     <div class="bi-row-main">
@@ -4793,7 +4795,6 @@ function biRowHtml(it, i) {
         <p class="bi-row-date">${rvEsc(biFmtDate(it.date))}</p>
       </div>
       ${storeBox}
-      ${recBtn}
     </div>
   </div>`;
 }
