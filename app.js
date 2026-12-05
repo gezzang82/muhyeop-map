@@ -1756,8 +1756,9 @@ function renderRecPanel(pid) {
       <div class="rc-tagcounts">${tagHtml}</div>
       ${btn}
     </div>`;
-    // 패널은 absolute 레이어라 시트 높이를 못 키움 → 현재 보이는 pane에 패널 높이만큼 최소높이를 줘 시트가 커지고 패널 밑이 안 잘리게.
-    if (activePane) requestAnimationFrame(() => { const h = panel.offsetHeight; if (h) activePane.style.minHeight = (h + 16) + 'px'; });
+    // 패널은 absolute 레이어라 시트 높이를 못 키움 → 보이는 pane에 패널 높이만큼만 min-height(버퍼X) → 시트가 딱 맞고
+    //  밑 여백 과하지 않게. (모바일은 패널top≈pane top이라 offsetHeight가 거의 정확)
+    if (activePane) requestAnimationFrame(() => { const h = panel.offsetHeight; if (h) activePane.style.minHeight = h + 'px'; });
   });
 }
 
