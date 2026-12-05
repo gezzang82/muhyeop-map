@@ -191,7 +191,7 @@ async function importList({ db, blogId, existingUrls = new Set(), batch = 30, ma
       const item = {
         title: p.title, link: p.link, date: p.date,
         store: v.store || '', region: v.region || '',
-        match: mt ? { placeId: mt.placeId, name: mt.name, address: mt.address } : null,
+        match: mt ? { placeId: mt.placeId, name: mt.name, address: mt.address, category: mt.category || '' } : null,   // category 포함 → 클라 추천 태그가 매장 카테고리대로
         confidence: mt ? mt.confidence : 'none',       // auto | confirm | none
       };
       if (mt) matched.push(item);                              // 매칭된 체험단만 배치 카운트
