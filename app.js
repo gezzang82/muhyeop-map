@@ -395,6 +395,10 @@ function getPlacePin(place, selected) {
   if (selected) return active ? getCategoryPinSelected(place.category, fs) : getGrayPinSelected(place.category, fs);
   return active ? getCategoryPin(place.category, fs) : getGrayPin(place.category, fs);
 }
+// 추천 매장 핀 우측 상단 👍 배지(Figma 1040-9159). recCount>0(지도 ?map=1/?id= 응답)일 때만.
+function recPinBadge(place) {
+  return (place && place.recCount > 0) ? '<span class="map-pin-rec">👍</span>' : '';
+}
 
 function setSelectedMarker(placeId) {
   if (selectedMarkerId === placeId) return;
@@ -403,7 +407,7 @@ function setSelectedMarker(placeId) {
   const place = places.find(p => p.id === placeId);
   if (!entry || !place) return;
   entry.marker.setIcon({
-    content: `<div class="map-pin map-pin-selected">${getPlacePin(place, true)}</div>`,
+    content: `<div class="map-pin map-pin-selected">${getPlacePin(place, true)}${recPinBadge(place)}</div>`,
     anchor: new naver.maps.Point(24, 45)
   });
   entry.marker.setZIndex(1000);
@@ -1360,7 +1364,7 @@ function renderMarkers() {
       const marker = new naver.maps.Marker({
         position: new naver.maps.LatLng(pos.lat, pos.lng),
         map,
-        icon: { content: `<div class="map-pin">${icon}</div>`, anchor: new naver.maps.Point(17, 17) }
+        icon: { content: `<div class="map-pin">${icon}${recPinBadge(place)}</div>`, anchor: new naver.maps.Point(17, 17) }
       });
       naver.maps.Event.addListener(marker, 'click', () => {
         if (isMobileView()) openMobileSheet(place); else openPcCard(place);
