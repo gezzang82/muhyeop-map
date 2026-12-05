@@ -1866,7 +1866,10 @@ async function submitRecommend() {
     const i = _recSheetBatchIdx, it = _biItems[i];
     if (it) { it._recTags = tags; it._checked = true; }
     closeRecommendSheet();
+    const _sb = document.getElementById('biResultScroll');       // biRenderResult가 scrollTop=0으로 리셋 → 추천 후 재렌더에선 위치 보존
+    const _sy = _sb ? _sb.scrollTop : 0;
     biRenderResult();
+    if (_sb) _sb.scrollTop = _sy;
     if (typeof biUpdateCta === 'function') biUpdateCta();
     return;
   }
