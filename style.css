@@ -4999,10 +4999,12 @@ body.pc-community-mode .sc-cmt-bar { display: none !important; }
 .rc-cta, .rc-agg {
   display: inline-flex; align-items: center; gap: 6px;
   background: none; border: none; cursor: pointer; padding: 4px 0;
-  font-size: 14px; color: #333; font-family: inherit;
+  font-size: 15px; color: #333; font-family: inherit;
 }
-.rc-cta { color: #e82a2d; font-weight: 600; }
+/* Figma 2368:75553 — 텍스트 primary(검정)·Regular, 끝에 꺽쇠 */
+.rc-cta { color: #1f1f1f; font-weight: 400; gap: 8px; }
 .rc-cta .rc-emoji { font-size: 15px; }
+.rc-cta-chev { flex: none; opacity: .9; }
 .rc-agg-txt { font-size: 15px; color: #1a1a1a; }
 .rc-agg-txt b { font-weight: 700; }
 .rc-avas { display: inline-flex; }

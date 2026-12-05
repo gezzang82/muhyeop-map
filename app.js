@@ -1656,7 +1656,7 @@ function detailTabsHtml(place) {
   //  운영자: 우측 = 추천 슬롯(loadRecommend가 채움, 후기 등록은 후기 탭 안으로 이동) / 일반: 우측 = 후기 등록 버튼(기존).
   const op = isOperator();
   const right = op
-    ? `<div class="rc-slot" data-place="${place.id}"></div>`
+    ? `<div class="rc-slot" data-place="${place.id}">${recCtaHtml(place.id)}</div>`   // CTA 즉시 렌더(늦게 뜸 방지), loadRecommend가 N명이면 집계로 교체
     : `<button class="rv-register-btn" onclick="openReviewForm(${place.id})"><img src="image/ic_naver_blog_20.png" width="20" height="20" alt="">후기 등록<img src="image/ic_chevron_right_gray.svg" width="8" height="8" alt="" class="rv-reg-chev"></button>`;
   return `<div class="rv-tabs-row">
       <div class="rv-tabs">
@@ -1705,13 +1705,17 @@ function recAvatarsHtml(avatars, count) {
   const s = list.map(src => `<span class="rc-ava"><img src="${src || 'image/img_profile_login.png?v=2'}" alt=""></span>`).join('');
   return `<span class="rc-avas">${s}</span>`;
 }
+// 추천 CTA(추천 전) — Figma 2368:75553: 👍 이 매장을 추천해요 + 꺽쇠(검정·Regular)
+function recCtaHtml(pid) {
+  return `<button class="rc-cta" onclick="openRecommendSheet(${pid})">👍 이 매장을 추천해요<img class="rc-cta-chev" src="image/ic_chevron_right_gray.svg" width="8" height="8" alt=""></button>`;
+}
 function renderRecSlot(pid) {
   const d = _recData[pid];
   document.querySelectorAll(`.rc-slot[data-place="${pid}"]`).forEach(slot => {
     if (d && d.count > 0) {
       slot.innerHTML = `<button class="rc-agg" onclick="toggleRecPanel(${pid})">${recAvatarsHtml(d.avatars, d.count)}<span class="rc-agg-txt"><b>${d.count}명</b>이 추천</span><img class="rc-caret${_recExpanded[pid] ? ' up' : ''}" src="image/ic_arrow_01.svg" width="9" height="5" alt=""></button>`;
     } else {
-      slot.innerHTML = `<button class="rc-cta" onclick="openRecommendSheet(${pid})"><span class="rc-emoji">👍</span>이 매장을 추천해요</button>`;
+      slot.innerHTML = recCtaHtml(pid);
     }
   });
 }
@@ -1777,6 +1781,10 @@ function openRecommendSheet(pid, opts) {
   recSheetSyncBtn();
   const ov = document.getElementById('recSheetOverlay');
   const panel = document.getElementById('recSheetPanel');
+  // ⚠️ 시트 패널이 숨은 모달 안에 있어(absolute inset:0가 모달 기준) 화면 밖/뒤에 열리는 문제 →
+  //  셀렉트시트와 동일하게 열 때 document.body로 끌어올림(그래야 뷰포트 기준으로 보임·눌림).
+  if (ov && ov.parentElement !== document.body) document.body.appendChild(ov);
+  if (panel && panel.parentElement !== document.body) document.body.appendChild(panel);
   if (ov) ov.classList.add('show');
   if (panel) { panel.style.display = ''; requestAnimationFrame(() => panel.classList.add('show')); }
 }
