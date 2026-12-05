@@ -1654,7 +1654,7 @@ function detailTabsHtml(place) {
   const def = _defaultDetailTab(place);
   // ⚠️ 매장 추천 기능은 공개 전 '운영자 QA' 단계 — isOperator()만 노출. 일반 유저는 기존 레이아웃(후기 등록 버튼 탭 행에 유지).
   //  운영자: 우측 = 추천 슬롯(loadRecommend가 채움, 후기 등록은 후기 탭 안으로 이동) / 일반: 우측 = 후기 등록 버튼(기존).
-  const op = isOperator();
+  const op = isOperatorOptimistic();   // ⚠️ auth 확정 전(앱 실행 직후 매장 열기)에도 캐시로 운영자 판정 → 비운영자 레이아웃(후기등록) 잘못 노출 방지. 첫 설치(캐시없음)는 refreshAuthUI가 확정 시 재렌더.
   // 운영자: 우측 슬롯이 탭을 따라감 — 캠페인 탭=추천(CTA/집계) / 후기 탭=후기 등록 버튼. 집계 패널은 리스트 위로 뜨는 레이어.
   //  일반 유저: 기존처럼 후기 등록 버튼 고정(추천 기능 비노출).
   const inner = op
@@ -1706,7 +1706,7 @@ let _recData = {};       // placeId -> {count, tags:[{tag,count}], mine:{recomme
 let _recExpanded = {};   // placeId -> bool (집계 펼침)
 
 async function loadRecommend(place) {
-  if (!place || !isOperator()) return;   // 공개 전 운영자 QA 전용
+  if (!place || !isOperatorOptimistic()) return;   // 공개 전 운영자 QA 전용(auth 확정 전에도 캐시로 판정 → 앱 실행 직후도 집계 로드)
   const pid = place.id;
   try {
     const d = await fetch(`/api/places?recommend=place&placeId=${pid}`, { credentials: 'same-origin' }).then(r => r.json());
@@ -1987,7 +1987,7 @@ function switchDetailTab(placeId, tab) {
   if (camp) camp.style.display = tab === 'campaign' ? '' : 'none';
   if (rev) rev.style.display = tab === 'review' ? '' : 'none';
   document.querySelectorAll('.rv-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-  if (isOperator()) updateDetailSlot(placeId);   // 우측 슬롯 전환(캠페인=추천 / 후기=후기등록) + 패널 접기
+  if (isOperatorOptimistic()) updateDetailSlot(placeId);   // 우측 슬롯 전환(캠페인=추천 / 후기=후기등록) + 패널 접기
   if (tab === 'review' && !_reviewLoaded) { _reviewLoaded = true; loadReviews(placeId); }
 }
 
@@ -4820,8 +4820,8 @@ function biRowHtml(it, i) {
   // ⚠️ 추천 기능 공개 전 운영자 QA 전용 → isOperator()만.
   const recBtn = (isOperator() && it._placeId && st)
     ? (it._recTags && it._recTags.length
-        ? `<button class="bi-rec-btn done" onclick="biOpenRec(${i})"><span class="rc-check">✓</span> 추천 완료</button>`
-        : `<button class="bi-rec-btn" onclick="biOpenRec(${i})"><span class="rc-emoji">👍</span> 이 매장을 추천해요</button>`)
+        ? `<button class="bi-rec-btn done" onclick="biOpenRec(${i})">👍 추천 완료</button>`
+        : `<button class="bi-rec-btn" onclick="biOpenRec(${i})">👍 이 매장을 추천해요</button>`)
     : '';
   let storeBox = '';
   if (needChange) {  // 확인 필요(미확정): amber 박스 + 변경 버튼 + 안내 + (운영자)추천 버튼 (Figma 2001:59309 / 75959)
@@ -7364,9 +7364,21 @@ async function refreshAuthUI() {
   // 홈 '모집 중인 체험' 리스트의 운영자 전용 광고 구좌(isOperator)는 currentUser 확정 뒤에야 판정됨.
   //  부팅 땐 renderAll()이 refreshAuthUI()보다 먼저 돌아(auth 미확정) 구좌가 빠진 채 굳어 탭 전환 전까지 안 보이던 문제
   //  → 운영자 상태가 처음 확정되거나 바뀔 때만 홈 리스트 1회 재렌더(비운영자/무변화 땐 스킵 = 불필요한 스크롤 리셋 방지).
-  if (!_favMode && typeof renderSidebar === 'function' && isOperator() !== _adSlotOperatorRendered) {
+  const _opChanged = isOperator() !== _adSlotOperatorRendered;
+  if (!_favMode && typeof renderSidebar === 'function' && _opChanged) {
     _adSlotOperatorRendered = isOperator();
     renderSidebar();
+  }
+  // 첫 설치(운영자 캐시 없음)로 상세가 비운영자 레이아웃으로 열렸다가 auth가 운영자로 확정되면, 열린 상세를 다시 렌더(추천 슬롯 노출).
+  if (_opChanged && isOperator() && _detailPlaceId != null) {
+    const _dp = places.find(p => p.id === _detailPlaceId);
+    if (_dp) {
+      if (document.getElementById('mobileSheet') && document.getElementById('mobileSheet').classList.contains('show')) {
+        document.getElementById('mobileSheetContent').innerHTML = createMobileDetailContent(_dp); initDetailTabs(_dp); loadRecommend(_dp);
+      } else if (document.getElementById('pcCard') && document.getElementById('pcCard').classList.contains('visible')) {
+        document.getElementById('pcCardContent').innerHTML = createInfoContent(_dp); initDetailTabs(_dp); loadRecommend(_dp);
+      }
+    }
   }
   const loggedIn = !!currentUser;
   // 로그인 상태에 따라 갱신되는 탭들 먼저 처리 — 아래 PC/사이드메뉴/마커 로직 중 하나가 실패해도 항상 반영되도록 앞에 둠
