@@ -1655,17 +1655,35 @@ function detailTabsHtml(place) {
   // ⚠️ 매장 추천 기능은 공개 전 '운영자 QA' 단계 — isOperator()만 노출. 일반 유저는 기존 레이아웃(후기 등록 버튼 탭 행에 유지).
   //  운영자: 우측 = 추천 슬롯(loadRecommend가 채움, 후기 등록은 후기 탭 안으로 이동) / 일반: 우측 = 후기 등록 버튼(기존).
   const op = isOperator();
-  const right = op
-    ? `<div class="rc-slot" data-place="${place.id}">${recCtaHtml(place.id)}</div>`   // CTA 즉시 렌더(늦게 뜸 방지), loadRecommend가 N명이면 집계로 교체
-    : `<button class="rv-register-btn" onclick="openReviewForm(${place.id})"><img src="image/ic_naver_blog_20.png" width="20" height="20" alt="">후기 등록<img src="image/ic_chevron_right_gray.svg" width="8" height="8" alt="" class="rv-reg-chev"></button>`;
+  // 운영자: 우측 슬롯이 탭을 따라감 — 캠페인 탭=추천(CTA/집계) / 후기 탭=후기 등록 버튼. 집계 패널은 리스트 위로 뜨는 레이어.
+  //  일반 유저: 기존처럼 후기 등록 버튼 고정(추천 기능 비노출).
+  const inner = op
+    ? `<div class="rc-slot" data-place="${place.id}">${recSlotHtml(place.id, def)}</div><div class="rc-panel" data-place="${place.id}" hidden></div>`
+    : recRegBtnHtml(place.id);
   return `<div class="rv-tabs-row">
       <div class="rv-tabs">
         <button class="rv-tab${def === 'campaign' ? ' active' : ''}" data-tab="campaign" onclick="switchDetailTab(${place.id},'campaign')">캠페인</button>
         <button class="rv-tab${def === 'review' ? ' active' : ''}" data-tab="review" onclick="switchDetailTab(${place.id},'review')">후기<span class="rv-tab-cnt"></span></button>
       </div>
-      ${right}
-    </div>
-    ${op ? `<div class="rc-panel" data-place="${place.id}" hidden></div>` : ''}`;
+      ${inner}
+    </div>`;
+}
+// 후기 등록 버튼(탭 행 우측 — 후기 탭일 때 / 일반 유저 고정)
+function recRegBtnHtml(pid) {
+  return `<button class="rv-register-btn" onclick="openReviewForm(${pid})"><img src="image/ic_naver_blog_20.png" width="20" height="20" alt="">후기 등록<img src="image/ic_chevron_right_gray.svg" width="8" height="8" alt="" class="rv-reg-chev"></button>`;
+}
+// 탭 행 우측 슬롯 내용 — 캠페인 탭=추천(집계/CTA), 후기 탭=후기 등록 버튼.
+function recSlotHtml(pid, tab) {
+  if (tab === 'review') return recRegBtnHtml(pid);
+  const d = _recData[pid];
+  if (d && d.count > 0) return `<button class="rc-agg" onclick="toggleRecPanel(${pid})">${recAvatarsHtml(d.avatars, d.count)}<span class="rc-agg-txt"><b>${d.count}명</b>이 추천</span><img class="rc-caret${_recExpanded[pid] ? ' up' : ''}" src="image/ic_arrow_01.svg" width="9" height="5" alt=""></button>`;
+  return recCtaHtml(pid);
+}
+// 현재 탭(_detailTab)에 맞춰 슬롯 갱신 + 후기 탭이면 집계 패널 접기.
+function updateDetailSlot(pid) {
+  document.querySelectorAll(`.rc-slot[data-place="${pid}"]`).forEach(slot => { slot.innerHTML = recSlotHtml(pid, _detailTab); });
+  if (_detailTab !== 'campaign') { _recExpanded[pid] = false; }
+  renderRecPanel(pid);
 }
 
 // ===== 매장 추천(place_recommends) — 후기 등록 리뷰어만 추천, 좋았던 점 태그. 설계: docs/product/21 =====
@@ -1694,8 +1712,7 @@ async function loadRecommend(place) {
     const d = await fetch(`/api/places?recommend=place&placeId=${pid}`, { credentials: 'same-origin' }).then(r => r.json());
     if (!d || typeof d.count !== 'number') return;
     _recData[pid] = d;
-    renderRecSlot(pid);
-    if (_recExpanded[pid]) renderRecPanel(pid);
+    updateDetailSlot(pid);   // 현재 탭(캠페인=추천 / 후기=후기등록)에 맞춰 슬롯·패널 갱신
   } catch (e) {}
 }
 // 먼저 추천한 순 최대 3명의 프로필 아바타(회색 placeholder 아님 — 실제 프로필, 없으면 앱 표준 기본 아바타)
@@ -1709,38 +1726,49 @@ function recAvatarsHtml(avatars, count) {
 function recCtaHtml(pid) {
   return `<button class="rc-cta" onclick="openRecommendSheet(${pid})">👍 이 매장을 추천해요<img class="rc-cta-chev" src="image/ic_chevron_right_gray.svg" width="8" height="8" alt=""></button>`;
 }
-function renderRecSlot(pid) {
-  const d = _recData[pid];
-  document.querySelectorAll(`.rc-slot[data-place="${pid}"]`).forEach(slot => {
-    if (d && d.count > 0) {
-      slot.innerHTML = `<button class="rc-agg" onclick="toggleRecPanel(${pid})">${recAvatarsHtml(d.avatars, d.count)}<span class="rc-agg-txt"><b>${d.count}명</b>이 추천</span><img class="rc-caret${_recExpanded[pid] ? ' up' : ''}" src="image/ic_arrow_01.svg" width="9" height="5" alt=""></button>`;
-    } else {
-      slot.innerHTML = recCtaHtml(pid);
-    }
-  });
-}
 function toggleRecPanel(pid) {
   _recExpanded[pid] = !_recExpanded[pid];
-  renderRecSlot(pid);
-  renderRecPanel(pid);
+  updateDetailSlot(pid);   // 캐럿 방향 갱신 + 패널 토글
 }
+// 집계 패널(레이어) — Figma 2368:76815: 리스트 위로 뜨는 흰 카드(테두리+그림자). 캠페인 탭 + 펼침일 때만.
 function renderRecPanel(pid) {
   const d = _recData[pid];
   document.querySelectorAll(`.rc-panel[data-place="${pid}"]`).forEach(panel => {
-    if (!_recExpanded[pid] || !d || !d.count) { panel.hidden = true; panel.innerHTML = ''; return; }
+    if (_detailTab !== 'campaign' || !_recExpanded[pid] || !d || !d.count) { panel.hidden = true; panel.innerHTML = ''; return; }
     const mine = d.mine && d.mine.recommended;
-    const tagHtml = (d.tags || []).map(t => `<span class="rc-tagcount">${rvEsc(t.tag)} <b>${t.count}</b></span>`).join('');
+    const tagHtml = (d.tags || []).map(t => `<span class="rc-tagcount">${rvEsc(t.tag)} ${t.count}</span>`).join('');
     const btn = mine
       ? `<button class="rc-panel-btn done" onclick="openRecommendSheet(${pid})"><span class="rc-check">✓</span> 추천함</button>`
-      : `<button class="rc-panel-btn" onclick="openRecommendSheet(${pid})"><span class="rc-emoji">👍</span> 이 매장을 추천해요</button>`;
+      : `<button class="rc-panel-btn" onclick="openRecommendSheet(${pid})">👍 이 매장을 추천해요</button>`;
     panel.hidden = false;
     panel.innerHTML = `<div class="rc-panel-in">
-      <p class="rc-panel-title">리뷰어 ${d.count}명이 추천했어요</p>
-      <p class="rc-panel-sub">이런 점이 좋았대요</p>
+      <div class="rc-panel-head">
+        <p class="rc-panel-title">리뷰어 ${d.count}명이 추천했어요</p>
+        <p class="rc-panel-sub">이런 점이 좋았대요</p>
+      </div>
       <div class="rc-tagcounts">${tagHtml}</div>
       ${btn}
     </div>`;
   });
+}
+
+// ---- 추천 바텀시트 ↔ 매장상세 시트 핸드오프(겹치지 않게 교대) ----
+//  모바일 상세 시트에서 추천/게이트를 열 때 상세를 내리고, 닫으면(취소) 다시 올린다. 배치(블로그 모달)·PC는 무관.
+let _recReturnDetail = false;
+function _lowerDetailSheetForRec() {
+  const sheet = document.getElementById('mobileSheet');
+  if (isMobileView() && sheet && sheet.classList.contains('show')) {
+    _recReturnDetail = true;
+    sheet.classList.remove('show');
+    const ov = document.getElementById('mobileSheetOverlay'); if (ov) ov.classList.remove('show');
+  }
+}
+function _raiseDetailSheetAfterRec() {
+  if (!_recReturnDetail) return;
+  _recReturnDetail = false;
+  const sheet = document.getElementById('mobileSheet');
+  if (sheet) sheet.classList.add('show');
+  const ov = document.getElementById('mobileSheetOverlay'); if (ov) ov.classList.add('show');
 }
 
 // ---- 추천 태그 바텀시트 ----
@@ -1780,6 +1808,7 @@ function openRecommendSheet(pid, opts) {
   const cancelLink = document.getElementById('recSheetCancel');
   if (cancelLink) cancelLink.hidden = !(editing && !isBatch);  // 취소는 매장상세 수정에서만
   recSheetSyncBtn();
+  if (!isBatch) _lowerDetailSheetForRec();   // 상세 시트에서 열렸으면 상세를 내리고(겹침 방지)
   const ov = document.getElementById('recSheetOverlay');
   const panel = document.getElementById('recSheetPanel');
   // ⚠️ 시트 패널이 숨은 모달 안에 있어(absolute inset:0가 모달 기준) 화면 밖/뒤에 열리는 문제 →
@@ -1804,11 +1833,15 @@ function recSheetSyncBtn() {
   const btn = document.getElementById('recSheetSubmit');
   if (btn) btn.disabled = _recSheetSel.size === 0;
 }
-function closeRecommendSheet() {
+function closeRecommendSheet(keepLowered) {
   const panel = document.getElementById('recSheetPanel');
   const ov = document.getElementById('recSheetOverlay');
   if (panel) panel.classList.remove('show');
-  setTimeout(() => { if (ov) ov.classList.remove('show'); if (panel) panel.style.display = 'none'; }, 280);
+  setTimeout(() => {
+    if (ov) ov.classList.remove('show');
+    if (panel) panel.style.display = 'none';
+    if (!keepLowered) _raiseDetailSheetAfterRec();   // 추천 시트 내려간 뒤 상세를 다시 올림(교대)
+  }, 280);
 }
 async function submitRecommend() {
   const tags = [..._recSheetSel];
@@ -1836,7 +1869,7 @@ async function submitRecommend() {
   if (btn) btn.disabled = false;
   if (!res) { showToast('추천에 실패했어요. 잠시 후 다시 시도해주세요.'); return; }
   if (res.status === 401) { closeRecommendSheet(); if (typeof openLoginSheet === 'function') openLoginSheet(); return; }
-  if (res.status === 403) { closeRecommendSheet(); openRecommendGate(pid); return; }
+  if (res.status === 403) { closeRecommendSheet(true); openRecommendGate(pid); return; }  // 상세 올리지 말고 게이트로 바로 전환(깜빡임 방지)
   if (!res.ok) { showToast('추천에 실패했어요.'); return; }
   closeRecommendSheet();
   await loadRecommend(places.find(p => p.id === pid) || { id: pid });
@@ -1858,6 +1891,7 @@ async function cancelRecommend() {
 let _recGatePid = null;
 function openRecommendGate(pid) {
   _recGatePid = pid;
+  _lowerDetailSheetForRec();   // 상세 시트에서 열렸으면 내리고(겹침 방지)
   const ov = document.getElementById('recGateOverlay');
   const panel = document.getElementById('recGatePanel');
   // 숨은 모달 탈출 — recSheet와 동일하게 body로 끌어올림
@@ -1866,15 +1900,20 @@ function openRecommendGate(pid) {
   if (ov) ov.classList.add('show');
   if (panel) { panel.style.display = ''; requestAnimationFrame(() => panel.classList.add('show')); }
 }
-function closeRecGate() {
+function closeRecGate(keepLowered) {
   const ov = document.getElementById('recGateOverlay');
   const panel = document.getElementById('recGatePanel');
   if (panel) panel.classList.remove('show');
-  setTimeout(() => { if (ov) ov.classList.remove('show'); if (panel) panel.style.display = 'none'; }, 280);
+  setTimeout(() => {
+    if (ov) ov.classList.remove('show');
+    if (panel) panel.style.display = 'none';
+    if (!keepLowered) _raiseDetailSheetAfterRec();
+  }, 280);
 }
 function recGateConfirm() {
   const pid = _recGatePid;
-  closeRecGate();
+  _recReturnDetail = false;   // 후기 등록 플로우로 이동 → 상세 복원 안 함(플래그도 소거)
+  closeRecGate(true);
   if (typeof openReviewForm === 'function') openReviewForm(pid);
 }
 // 후기 탭 라벨에 건수 표시(Figma 1243-10777): "후기 N". 0/미상이면 숫자 없이 "후기"만(없으면 표시안함).
@@ -1933,6 +1972,7 @@ function switchDetailTab(placeId, tab) {
   if (camp) camp.style.display = tab === 'campaign' ? '' : 'none';
   if (rev) rev.style.display = tab === 'review' ? '' : 'none';
   document.querySelectorAll('.rv-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  if (isOperator()) updateDetailSlot(placeId);   // 우측 슬롯 전환(캠페인=추천 / 후기=후기등록) + 패널 접기
   if (tab === 'review' && !_reviewLoaded) { _reviewLoaded = true; loadReviews(placeId); }
 }
 
@@ -1979,10 +2019,8 @@ function renderReviewPane(placeId, list) {
       </div>`;
   }
   const sortLabel = _reviewSort === 'likes' ? '좋아요 순' : '최신 순';
-  // 후기 탭 안 '후기 등록' 버튼은 추천 기능(운영자 QA)에서 탭 행 버튼이 추천으로 바뀌며 이리로 이동한 것 → 운영자만. 일반 유저는 탭 행에 그대로 있어 중복 방지.
-  const regBtn = isOperator() ? `<button class="rv-pane-register" onclick="openReviewForm(${placeId})"><img src="image/ic_naver_blog_20.png" width="20" height="20" alt="">후기 등록<img src="image/ic_chevron_right_gray.svg" width="8" height="8" alt="" class="rv-reg-chev"></button>` : '';
-  return `${regBtn}
-    <div class="rv-list-head">
+  // 후기 등록 버튼은 탭 행 우측 슬롯(후기 탭일 때)·일반유저 고정으로 이동 → 리스트 안엔 두지 않음(중복 제거).
+  return `<div class="rv-list-head">
       <span class="rv-count">총 ${list.length}건</span>
       <div class="rv-sort-wrap">
         <button class="rv-sort" onclick="event.stopPropagation();toggleSortMenu(this)">
