@@ -684,6 +684,77 @@ module.exports = async function handler(req, res) {
     return res.status(400).json({ error: 'unknown blogimport action' });
   }
 
+  // ===== 매장 추천(place_recommends) — 함수 12개 제한 때문에 places.js에 합침 (?recommend=...) =====
+  //  후기 등록한 리뷰어만 매장을 '추천' + 좋았던 점(태그). 한 유저·한 매장 1회(UNIQUE). 공개 집계=count+태그별 수.
+  //  설계: docs/product/21-store-feedback-portal.md '추천 기능 착수 설계 확정'. [[frontend]] 추천.
+  if (req.query.recommend !== undefined) {
+    const action = req.query.recommend;
+    const session = readSession(req);
+    try {
+      await db.execute(`CREATE TABLE IF NOT EXISTS place_recommends (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        place_id INTEGER NOT NULL,
+        tags TEXT,
+        created_at TEXT DEFAULT (datetime('now')),
+        updated_at TEXT DEFAULT (datetime('now')),
+        UNIQUE(user_id, place_id)
+      )`);
+      await db.execute("CREATE INDEX IF NOT EXISTS idx_place_recommends_place ON place_recommends(place_id)");
+    } catch (e) { /* 이미 존재 */ }
+
+    // 조회(공개): GET ?recommend=place&placeId=N → {count, tags:[{tag,count}](count순), mine:{recommended,tags}}
+    if (req.method === 'GET' && action === 'place') {
+      const pid = Number(req.query.placeId);
+      if (!pid) return res.status(400).json({ error: 'placeId 필요' });
+      const rows = (await db.execute({ sql: 'SELECT user_id, tags FROM place_recommends WHERE place_id=?', args: [pid] })).rows;
+      const tagCount = new Map();
+      let mine = { recommended: false, tags: [] };
+      for (const r of rows) {
+        let ts = []; try { ts = JSON.parse(r.tags || '[]'); } catch (e) {}
+        for (const t of ts) tagCount.set(t, (tagCount.get(t) || 0) + 1);
+        if (session && Number(r.user_id) === Number(session.userId)) mine = { recommended: true, tags: ts };
+      }
+      const tags = [...tagCount.entries()].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count);
+      // 아바타: 먼저 추천한 순(created_at ASC) 최대 3명의 프로필 이미지(없으면 null → 클라가 기본 아바타)
+      const avRows = (await db.execute({ sql: 'SELECT u.profile_image AS img FROM place_recommends pr LEFT JOIN users u ON u.id=pr.user_id WHERE pr.place_id=? ORDER BY pr.created_at ASC, pr.id ASC LIMIT 3', args: [pid] })).rows;
+      const avatars = avRows.map(r => r.img || null);
+      res.setHeader('Cache-Control', 'private, no-store'); // mine 개인화 섞임 → 공유캐시 금지
+      return res.status(200).json({ count: rows.length, tags, avatars, mine });
+    }
+
+    // 저장(생성/수정): POST ?recommend=save {placeId, tags:[]} — 로그인 + 후기자격 + 태그 최소1
+    if (req.method === 'POST' && action === 'save') {
+      if (!session) return res.status(401).json({ error: '로그인 필요' });
+      const pid = Number(req.body && req.body.placeId);
+      let tags = Array.isArray(req.body && req.body.tags) ? req.body.tags.map(t => String(t).slice(0, 20)).filter(Boolean).slice(0, 12) : [];
+      if (!pid) return res.status(400).json({ error: 'placeId 필요' });
+      if (!tags.length) return res.status(400).json({ error: '태그를 하나 이상 선택해주세요' });
+      // 자격: 그 매장에 내 후기가 있어야 추천 가능(인증된 추천)
+      const hasReview = (await db.execute({ sql: 'SELECT 1 FROM reviews WHERE place_id=? AND user_id=? AND COALESCE(hidden,0)=0 LIMIT 1', args: [pid, session.userId] })).rows.length;
+      if (!hasReview) return res.status(403).json({ error: 'need_review' });
+      await db.execute({
+        sql: `INSERT INTO place_recommends (user_id, place_id, tags) VALUES (?,?,?)
+              ON CONFLICT(user_id, place_id) DO UPDATE SET tags=excluded.tags, updated_at=datetime('now')`,
+        args: [session.userId, pid, JSON.stringify(tags)]
+      });
+      const count = (await db.execute({ sql: 'SELECT COUNT(*) n FROM place_recommends WHERE place_id=?', args: [pid] })).rows[0].n;
+      return res.status(200).json({ ok: true, count });
+    }
+
+    // 취소: DELETE ?recommend=1&placeId=N (본인만)
+    if (req.method === 'DELETE') {
+      if (!session) return res.status(401).json({ error: '로그인 필요' });
+      const pid = Number(req.query.placeId);
+      if (!pid) return res.status(400).json({ error: 'placeId 필요' });
+      await db.execute({ sql: 'DELETE FROM place_recommends WHERE user_id=? AND place_id=?', args: [session.userId, pid] });
+      const count = (await db.execute({ sql: 'SELECT COUNT(*) n FROM place_recommends WHERE place_id=?', args: [pid] })).rows[0].n;
+      return res.status(200).json({ ok: true, count });
+    }
+
+    return res.status(400).json({ error: 'recommend 파라미터 오류' });
+  }
+
   // ===== 후기(리뷰) 라우팅 — 함수 12개 제한 때문에 places.js에 합침 (?reviews=...) =====
   if (req.query.reviews !== undefined) {
     const { validateAndExtract, ensureReviewTables, toReview } = require('./_reviews');

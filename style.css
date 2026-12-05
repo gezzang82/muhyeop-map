@@ -4993,3 +4993,93 @@ body.pc-community-mode .sc-cmt-bar { display: none !important; }
 .od-rank-name { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 600; color: #1A1A2E; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .od-rank-cnt { flex-shrink: 0; font-size: 13px; font-weight: 700; color: #39395C; background: #F1F1F5; padding: 5px 11px; border-radius: 999px; }
 .od-rank-cnt.top { color: #E82A2D; background: #FDECEC; }
+
+/* ===== 매장 추천(place_recommends) ===== */
+.rc-slot { flex-shrink: 0; display: flex; align-items: center; }
+.rc-cta, .rc-agg {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: none; border: none; cursor: pointer; padding: 4px 0;
+  font-size: 14px; color: #333; font-family: inherit;
+}
+.rc-cta { color: #e82a2d; font-weight: 600; }
+.rc-cta .rc-emoji { font-size: 15px; }
+.rc-agg-txt { font-size: 15px; color: #1a1a1a; }
+.rc-agg-txt b { font-weight: 700; }
+.rc-avas { display: inline-flex; }
+.rc-ava {
+  width: 24px; height: 24px; border-radius: 50%; overflow: hidden;
+  border: 1.5px solid #fff; margin-left: -8px; box-sizing: border-box;
+  background: #eee; flex: none;
+}
+.rc-ava img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rc-ava:first-child { margin-left: 0; }
+.rc-caret { margin-left: 2px; transition: transform .2s; }
+.rc-caret.up { transform: rotate(180deg); }
+
+.rc-panel { width: 100%; }
+.rc-panel-in {
+  border: 1px solid #eee; border-radius: 12px; padding: 16px;
+  margin: 4px 0 12px; display: flex; flex-direction: column; gap: 6px;
+}
+.rc-panel-title { font-size: 16px; font-weight: 600; color: #1a1a1a; }
+.rc-panel-sub { font-size: 13px; color: #777; margin-bottom: 4px; }
+.rc-tagcounts { display: flex; flex-wrap: wrap; gap: 8px; }
+.rc-tagcount {
+  display: inline-flex; align-items: center; gap: 4px;
+  border: 1px solid #e2e2e2; border-radius: 16px; padding: 7px 12px;
+  font-size: 14px; color: #555;
+}
+.rc-tagcount b { color: #1a1a1a; font-weight: 700; }
+.rc-panel-btn {
+  margin-top: 8px; width: 100%; height: 48px; border-radius: 8px;
+  border: 1px solid #e2e2e2; background: #fff; color: #333;
+  font-size: 15px; font-weight: 600; cursor: pointer; font-family: inherit;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+}
+.rc-panel-btn.done { color: #e82a2d; border-color: #e82a2d; background: #fdecec; }
+.rc-check { font-weight: 700; }
+
+/* 추천 태그 바텀시트 (select-sheet와 동일 포지셔닝) */
+.rc-sheet-overlay { display: none; position: absolute; inset: 0; background: rgba(0,0,0,0.4); z-index: 1000; }
+.rc-sheet-overlay.show { display: block; }
+.rc-sheet-panel {
+  position: absolute; left: 0; right: 0; bottom: 0; background: #fff;
+  border-radius: 20px 20px 0 0; z-index: 1001; max-height: 80%;
+  display: flex; flex-direction: column; padding: 24px 20px max(20px, env(safe-area-inset-bottom));
+  transform: translateY(100%); transition: transform .3s cubic-bezier(.4,0,.2,1);
+}
+.rc-sheet-panel.show { transform: translateY(0); }
+.rc-sheet-head { margin-bottom: 16px; }
+.rc-sheet-title { font-size: 18px; font-weight: 600; color: #1a1a1a; }
+.rc-sheet-sub { font-size: 14px; color: #777; margin-top: 8px; }
+.rc-sheet-chips { display: flex; flex-wrap: wrap; gap: 12px 10px; overflow-y: auto; }
+.rc-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: #fff; border: 1px solid #e2e2e2; border-radius: 22px;
+  padding: 11px 16px; font-size: 15px; color: #555; font-weight: 500;
+  cursor: pointer; font-family: inherit;
+}
+.rc-chip.on { background: #fdecec; border: 1.5px solid #e82a2d; color: #e82a2d; font-weight: 600; }
+.rc-chip-check { font-size: 13px; font-weight: 700; }
+.rc-sheet-cancel { display: block; text-align: center; color: #999; font-size: 14px; text-decoration: underline; margin: 16px 0 4px; cursor: pointer; }
+.rc-sheet-submit {
+  margin-top: 20px; width: 100%; height: 55px; border-radius: 8px; border: none;
+  background: #e82a2d; color: #fff; font-size: 18px; font-weight: 700; cursor: pointer; font-family: inherit;
+}
+.rc-sheet-submit:disabled { background: #e2e2e2; color: #fff; cursor: default; }
+
+/* 후기 탭 안 '후기 등록' 버튼 (탭 행에서 이동) */
+.rv-pane-register {
+  display: inline-flex; align-items: center; gap: 6px; align-self: flex-end;
+  background: none; border: none; cursor: pointer; padding: 4px 0; margin-bottom: 8px;
+  font-size: 14px; color: #555; font-family: inherit;
+}
+
+/* 블로그 불러오기 배치 인라인 추천 버튼 */
+.bi-rec-btn {
+  margin-top: 8px; width: 100%; height: 44px; border-radius: 8px;
+  border: 1px solid #e2e2e2; background: #fff; color: #333;
+  font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+}
+.bi-rec-btn.done { color: #e82a2d; border-color: #e82a2d; background: #fdecec; }

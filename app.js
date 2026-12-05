@@ -1652,13 +1652,203 @@ function _defaultDetailTab(place) {
 }
 function detailTabsHtml(place) {
   const def = _defaultDetailTab(place);
+  // ⚠️ 매장 추천 기능은 공개 전 '운영자 QA' 단계 — isOperator()만 노출. 일반 유저는 기존 레이아웃(후기 등록 버튼 탭 행에 유지).
+  //  운영자: 우측 = 추천 슬롯(loadRecommend가 채움, 후기 등록은 후기 탭 안으로 이동) / 일반: 우측 = 후기 등록 버튼(기존).
+  const op = isOperator();
+  const right = op
+    ? `<div class="rc-slot" data-place="${place.id}"></div>`
+    : `<button class="rv-register-btn" onclick="openReviewForm(${place.id})"><img src="image/ic_naver_blog_20.png" width="20" height="20" alt="">후기 등록<img src="image/ic_chevron_right_gray.svg" width="8" height="8" alt="" class="rv-reg-chev"></button>`;
   return `<div class="rv-tabs-row">
       <div class="rv-tabs">
         <button class="rv-tab${def === 'campaign' ? ' active' : ''}" data-tab="campaign" onclick="switchDetailTab(${place.id},'campaign')">캠페인</button>
         <button class="rv-tab${def === 'review' ? ' active' : ''}" data-tab="review" onclick="switchDetailTab(${place.id},'review')">후기<span class="rv-tab-cnt"></span></button>
       </div>
-      <button class="rv-register-btn" onclick="openReviewForm(${place.id})"><img src="image/ic_naver_blog_20.png" width="20" height="20" alt="">후기 등록<img src="image/ic_chevron_right_gray.svg" width="8" height="8" alt="" class="rv-reg-chev"></button>
+      ${right}
+    </div>
+    ${op ? `<div class="rc-panel" data-place="${place.id}" hidden></div>` : ''}`;
+}
+
+// ===== 매장 추천(place_recommends) — 후기 등록 리뷰어만 추천, 좋았던 점 태그. 설계: docs/product/21 =====
+const REC_TAG_MAP = {
+  '음식점': ['맛있어요', '양 많아요', '친절해요', '또 가고 싶어요', '사진 맛집', '가성비 좋아요', '분위기 좋아요', '재료 신선해요'],
+  '카페': ['음료 맛있어요', '디저트 맛있어요', '친절해요', '오래 있기 좋아요', '가성비 좋아요', '분위기 좋아요', '또 가고 싶어요', '사진 찍기 좋아요'],
+  '뷰티': ['실력 좋아요', '꼼꼼해요', '친절해요', '깨끗해요', '관리 세심해요', '효과 좋아요', '또 가고 싶어요', '가성비 좋아요'],
+  '헤어': ['실력 좋아요', '스타일 잘 나와요', '친절해요', '상담 자세해요', '깨끗해요', '또 가고 싶어요', '가성비 좋아요', '손이 빨라요'],
+  '사진관': ['보정 자연스러워요', '포즈 잘 잡아줘요', '친절해요', '결과물 만족', '깨끗해요', '또 가고 싶어요', '가성비 좋아요', '사진 잘 나와요'],
+  '숙박/여가': ['깨끗해요', '뷰 좋아요', '친절해요', '편히 쉬었어요', '조용해요', '또 가고 싶어요', '가성비 좋아요', '사진 찍기 좋아요'],
+  '문화': ['볼거리 많아요', '알차요', '친절해요', '체험 재밌어요', '설명 좋아요', '또 가고 싶어요', '가성비 좋아요', '사진 찍기 좋아요'],
+  '의류': ['옷 예뻐요', '핏 좋아요', '친절해요', '품질 좋아요', '종류 많아요', '또 가고 싶어요', '가성비 좋아요', '깨끗해요'],
+  '안경/잡화': ['상담 꼼꼼해요', '종류 많아요', '친절해요', '추천 잘해줘요', '착용감 좋아요', '또 가고 싶어요', '가성비 좋아요', '깨끗해요'],
+  '운동': ['시설 좋아요', '강사 꼼꼼해요', '친절해요', '수업 알차요', '자세 교정 잘해줘요', '또 가고 싶어요', '가성비 좋아요', '깨끗해요'],
+};
+const REC_TAGS_DEFAULT = ['친절해요', '깨끗해요', '또 가고 싶어요', '가성비 좋아요', '분위기 좋아요', '추천해요'];
+function recTagsForCategory(cat) { return REC_TAG_MAP[cat] || REC_TAGS_DEFAULT; }
+
+let _recData = {};       // placeId -> {count, tags:[{tag,count}], mine:{recommended,tags}}
+let _recExpanded = {};   // placeId -> bool (집계 펼침)
+
+async function loadRecommend(place) {
+  if (!place || !isOperator()) return;   // 공개 전 운영자 QA 전용
+  const pid = place.id;
+  try {
+    const d = await fetch(`/api/places?recommend=place&placeId=${pid}`, { credentials: 'same-origin' }).then(r => r.json());
+    if (!d || typeof d.count !== 'number') return;
+    _recData[pid] = d;
+    renderRecSlot(pid);
+    if (_recExpanded[pid]) renderRecPanel(pid);
+  } catch (e) {}
+}
+// 먼저 추천한 순 최대 3명의 프로필 아바타(회색 placeholder 아님 — 실제 프로필, 없으면 앱 표준 기본 아바타)
+function recAvatarsHtml(avatars, count) {
+  const list = (Array.isArray(avatars) && avatars.length) ? avatars.slice(0, 3)
+    : Array.from({ length: Math.max(1, Math.min(3, count || 1)) }, () => null);
+  const s = list.map(src => `<span class="rc-ava"><img src="${src || 'image/img_profile_login.png?v=2'}" alt=""></span>`).join('');
+  return `<span class="rc-avas">${s}</span>`;
+}
+function renderRecSlot(pid) {
+  const d = _recData[pid];
+  document.querySelectorAll(`.rc-slot[data-place="${pid}"]`).forEach(slot => {
+    if (d && d.count > 0) {
+      slot.innerHTML = `<button class="rc-agg" onclick="toggleRecPanel(${pid})">${recAvatarsHtml(d.avatars, d.count)}<span class="rc-agg-txt"><b>${d.count}명</b>이 추천</span><img class="rc-caret${_recExpanded[pid] ? ' up' : ''}" src="image/ic_arrow_01.svg" width="9" height="5" alt=""></button>`;
+    } else {
+      slot.innerHTML = `<button class="rc-cta" onclick="openRecommendSheet(${pid})"><span class="rc-emoji">👍</span>이 매장을 추천해요</button>`;
+    }
+  });
+}
+function toggleRecPanel(pid) {
+  _recExpanded[pid] = !_recExpanded[pid];
+  renderRecSlot(pid);
+  renderRecPanel(pid);
+}
+function renderRecPanel(pid) {
+  const d = _recData[pid];
+  document.querySelectorAll(`.rc-panel[data-place="${pid}"]`).forEach(panel => {
+    if (!_recExpanded[pid] || !d || !d.count) { panel.hidden = true; panel.innerHTML = ''; return; }
+    const mine = d.mine && d.mine.recommended;
+    const tagHtml = (d.tags || []).map(t => `<span class="rc-tagcount">${rvEsc(t.tag)} <b>${t.count}</b></span>`).join('');
+    const btn = mine
+      ? `<button class="rc-panel-btn done" onclick="openRecommendSheet(${pid})"><span class="rc-check">✓</span> 추천함</button>`
+      : `<button class="rc-panel-btn" onclick="openRecommendSheet(${pid})"><span class="rc-emoji">👍</span> 이 매장을 추천해요</button>`;
+    panel.hidden = false;
+    panel.innerHTML = `<div class="rc-panel-in">
+      <p class="rc-panel-title">리뷰어 ${d.count}명이 추천했어요</p>
+      <p class="rc-panel-sub">이런 점이 좋았대요</p>
+      <div class="rc-tagcounts">${tagHtml}</div>
+      ${btn}
     </div>`;
+  });
+}
+
+// ---- 추천 태그 바텀시트 ----
+let _recSheetPid = null;     // 매장상세 추천 대상(배치면 null)
+let _recSheetBatchIdx = null; // 블로그 불러오기 배치 행 인덱스(배치면 설정)
+let _recSheetSel = new Set();
+let _recSheetTags = [];
+function openRecommendSheet(pid, opts) {
+  opts = opts || {};
+  const isBatch = (opts.batchIdx != null);
+  if (!isBatch && !currentUser) { if (typeof openLoginSheet === 'function') openLoginSheet(); return; }
+  let category = opts.category, preTags = [], editing = false;
+  if (isBatch) {
+    _recSheetBatchIdx = opts.batchIdx; _recSheetPid = null;
+    const it = _biItems[opts.batchIdx];
+    preTags = (it && it._recTags) || [];
+    editing = preTags.length > 0;
+    if (!category && it && it._store) category = it._store.category;
+  } else {
+    _recSheetBatchIdx = null; _recSheetPid = pid;
+    const place = places.find(p => p.id === pid);
+    if (!place) return;
+    category = place.category;
+    const d = _recData[pid] || {};
+    if (d.mine && d.mine.recommended) { editing = true; preTags = d.mine.tags || []; }
+  }
+  _recSheetTags = recTagsForCategory(category);
+  _recSheetSel = new Set(preTags.filter(t => _recSheetTags.includes(t)));
+  // 미선택 pre-tag가 현재 세트에 없으면(카테고리 변경 등) 그냥 무시
+  const listEl = document.getElementById('recSheetChips');
+  if (listEl) listEl.innerHTML = _recSheetTags.map(t => recChipHtml(t)).join('');
+  const sub = document.getElementById('recSheetSub');
+  if (sub) sub.textContent = '추천 포인트를 하나 이상 골라주세요';
+  const btn = document.getElementById('recSheetSubmit');
+  if (btn) btn.textContent = editing ? '수정하기' : '추천하기';
+  const cancelLink = document.getElementById('recSheetCancel');
+  if (cancelLink) cancelLink.hidden = !(editing && !isBatch);  // 취소는 매장상세 수정에서만
+  recSheetSyncBtn();
+  const ov = document.getElementById('recSheetOverlay');
+  const panel = document.getElementById('recSheetPanel');
+  if (ov) ov.classList.add('show');
+  if (panel) { panel.style.display = ''; requestAnimationFrame(() => panel.classList.add('show')); }
+}
+function recChipHtml(tag) {
+  const on = _recSheetSel.has(tag);
+  return `<button class="rc-chip${on ? ' on' : ''}" onclick="recSheetToggleChip(this,'${rvEsc(tag).replace(/'/g, "\\'")}')">${on ? '<span class="rc-chip-check">✓</span>' : ''}${rvEsc(tag)}</button>`;
+}
+function recSheetToggleChip(btn, tag) {
+  if (_recSheetSel.has(tag)) _recSheetSel.delete(tag); else _recSheetSel.add(tag);
+  const on = _recSheetSel.has(tag);
+  btn.classList.toggle('on', on);
+  btn.innerHTML = (on ? '<span class="rc-chip-check">✓</span>' : '') + rvEsc(tag);
+  recSheetSyncBtn();
+}
+function recSheetSyncBtn() {
+  const btn = document.getElementById('recSheetSubmit');
+  if (btn) btn.disabled = _recSheetSel.size === 0;
+}
+function closeRecommendSheet() {
+  const panel = document.getElementById('recSheetPanel');
+  const ov = document.getElementById('recSheetOverlay');
+  if (panel) panel.classList.remove('show');
+  setTimeout(() => { if (ov) ov.classList.remove('show'); if (panel) panel.style.display = 'none'; }, 280);
+}
+async function submitRecommend() {
+  const tags = [..._recSheetSel];
+  if (!tags.length) return;
+  // 배치 모드: POST 안 하고 아이템에 저장(커밋 때 함께 저장) + 그 행 체크 ON 고정
+  if (_recSheetBatchIdx != null) {
+    const i = _recSheetBatchIdx, it = _biItems[i];
+    if (it) { it._recTags = tags; it._checked = true; }
+    closeRecommendSheet();
+    biRenderResult();
+    if (typeof biUpdateCta === 'function') biUpdateCta();
+    return;
+  }
+  const pid = _recSheetPid;
+  const btn = document.getElementById('recSheetSubmit');
+  const wasRecommended = _recData[pid] && _recData[pid].mine && _recData[pid].mine.recommended;
+  if (btn) btn.disabled = true;
+  let res;
+  try {
+    res = await fetch('/api/places?recommend=save', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+      body: JSON.stringify({ placeId: pid, tags })
+    });
+  } catch (e) { res = null; }
+  if (btn) btn.disabled = false;
+  if (!res) { showToast('추천에 실패했어요. 잠시 후 다시 시도해주세요.'); return; }
+  if (res.status === 401) { closeRecommendSheet(); if (typeof openLoginSheet === 'function') openLoginSheet(); return; }
+  if (res.status === 403) { closeRecommendSheet(); openRecommendGate(pid); return; }
+  if (!res.ok) { showToast('추천에 실패했어요.'); return; }
+  closeRecommendSheet();
+  await loadRecommend(places.find(p => p.id === pid) || { id: pid });
+  showToast(wasRecommended ? '추천 내용을 수정했어요' : '이 매장을 추천했어요 👍');
+}
+async function cancelRecommend() {
+  const pid = _recSheetPid;
+  if (!pid) return;
+  try {
+    await fetch(`/api/places?recommend=1&placeId=${pid}`, { method: 'DELETE', credentials: 'same-origin' });
+  } catch (e) {}
+  closeRecommendSheet();
+  _recExpanded[pid] = false;
+  await loadRecommend(places.find(p => p.id === pid) || { id: pid });
+  showToast('추천을 취소했어요');
+}
+// 후기 미등록자 게이트(POST 403) — 후기 작성으로 유도
+function openRecommendGate(pid) {
+  showAlert('다녀온 리뷰어만 추천할 수 있어요',
+    '아무나 누르는 추천은 믿기 어렵잖아요. 체험 후기를 남긴 리뷰어만 추천할 수 있어서, 진짜 가본 사람의 추천만 지도에 쌓여요.',
+    { header: '매장 추천', align: 'left', twoButton: true, cancelText: '취소', confirmText: '후기 등록하기', onConfirm: () => { if (typeof openReviewForm === 'function') openReviewForm(pid); } });
 }
 // 후기 탭 라벨에 건수 표시(Figma 1243-10777): "후기 N". 0/미상이면 숫자 없이 "후기"만(없으면 표시안함).
 //  열린 상세(모바일 시트/PC 카드) 모두 갱신 — 동시에 하나만 열리므로 전역 셀렉터로 안전.
@@ -1700,6 +1890,8 @@ function initDetailTabs(place) {
   _detailTab = def;
   if (def === 'review') { _reviewLoaded = true; loadReviews(place.id); }
   else ensureReviewTabCount(place);   // 캠페인 탭으로 열려도 후기 건수는 탭에 바로 표시(hasReview 매장만 조회)
+  _recExpanded[place.id] = false;     // 매번 접힌 상태로 시작
+  loadRecommend(place);               // 추천 슬롯(집계/CTA) 채우기
   // PC 인포윈도우: 팝업 내부 휠 스크롤이 지도 줌으로 새는 것 방지 (휠 전파 차단 → 내부 스크롤만)
   const tb = document.getElementById('rvTabBody');
   if (tb) tb.addEventListener('wheel', (e) => { e.stopPropagation(); }, { passive: true });
@@ -1760,7 +1952,10 @@ function renderReviewPane(placeId, list) {
       </div>`;
   }
   const sortLabel = _reviewSort === 'likes' ? '좋아요 순' : '최신 순';
-  return `<div class="rv-list-head">
+  // 후기 탭 안 '후기 등록' 버튼은 추천 기능(운영자 QA)에서 탭 행 버튼이 추천으로 바뀌며 이리로 이동한 것 → 운영자만. 일반 유저는 탭 행에 그대로 있어 중복 방지.
+  const regBtn = isOperator() ? `<button class="rv-pane-register" onclick="openReviewForm(${placeId})"><img src="image/ic_naver_blog_20.png" width="20" height="20" alt="">후기 등록<img src="image/ic_chevron_right_gray.svg" width="8" height="8" alt="" class="rv-reg-chev"></button>` : '';
+  return `${regBtn}
+    <div class="rv-list-head">
       <span class="rv-count">총 ${list.length}건</span>
       <div class="rv-sort-wrap">
         <button class="rv-sort" onclick="event.stopPropagation();toggleSortMenu(this)">
@@ -4556,6 +4751,13 @@ function biRowHtml(it, i) {
       ${it.confidence === 'confirm' ? `<button class="bi-change-btn" onclick="biOpenStore(${i})">변경</button>` : ''}
     </div>`;
   }
+  // 매칭 확정(resolved)된 행만 '이 매장을 추천해요' 인라인 버튼. 추천하면 '추천 완료'로 바뀌고 후기 체크 ON 고정.
+  // ⚠️ 추천 기능 공개 전 운영자 QA 전용 → isOperator()만.
+  const recBtn = (resolved && isOperator())
+    ? (it._recTags && it._recTags.length
+        ? `<button class="bi-rec-btn done" onclick="biOpenRec(${i})"><span class="rc-check">✓</span> 추천 완료</button>`
+        : `<button class="bi-rec-btn" onclick="biOpenRec(${i})"><span class="rc-emoji">👍</span> 이 매장을 추천해요</button>`)
+    : '';
   return `<div class="bi-row${it._checked ? ' on' : ''}" data-i="${i}">
     <label class="bi-check"><input type="checkbox"${it._checked ? ' checked' : ''} onchange="biToggleItem(${i}, this.checked)"><span class="bi-check-box"></span></label>
     <div class="bi-row-main">
@@ -4564,6 +4766,7 @@ function biRowHtml(it, i) {
         <p class="bi-row-date">${rvEsc(biFmtDate(it.date))}</p>
       </div>
       ${storeBox}
+      ${recBtn}
     </div>
   </div>`;
 }
@@ -4574,6 +4777,8 @@ function biToggleItem(i, checked) {
   if (row) row.classList.toggle('on', !!checked);
   biUpdateCta(); biSyncSelectAll();
 }
+// 배치 인라인 추천 — 태그 바텀시트를 배치 모드로 열기(선택 저장은 submitRecommend 배치 분기)
+function biOpenRec(i) { openRecommendSheet(null, { batchIdx: i }); }
 // 글 제외 — 폐점/매칭 불가 등으로 등록 못 하는 글을 목록에서 빼고 서버에 기록(다시 불러와도 안 뜸).
 async function biSkipItem(i) {
   const it = _biItems[i];
@@ -4751,6 +4956,16 @@ async function biCommit() {
     }).then(r => r.json().catch(() => ({})));
   } catch (e) { res = null; }
   if (!res) { showToast('등록에 실패했어요. 잠시 후 다시 시도해주세요.'); if (btn) { btn.disabled = false; biUpdateCta(); } return; }
+  // 후기 등록 성공 후, 추천 선택한 매장에 추천 저장(후기가 생겨 자격 통과). 베스트에포트.
+  const recItems = items.filter(it => it._recTags && it._recTags.length && it._placeId);
+  for (const it of recItems) {
+    try {
+      await fetch('/api/places?recommend=save', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+        body: JSON.stringify({ placeId: it._placeId, tags: it._recTags })
+      });
+    } catch (e) {}
+  }
   biShowComplete(res);
 }
 function biShowComplete(res) {
@@ -9188,6 +9403,7 @@ function _closeTopOverlayForBack() {
   const shown = (id) => { const el = document.getElementById(id); return !!(el && !el.hidden); };
   // 위에 뜬(모달성 강한) 것부터 — 공통 바텀시트/모달의 기존 close 함수 재사용
   if (open('alertPopupOverlay', 'open')) { closeAlertPopup(); return true; } // 종료확인 등 공통 알림시트 = 취소
+  if (open('recSheetOverlay', 'show')) { closeRecommendSheet(); return true; } // 추천 태그 바텀시트
   if (open('biStoreOverlay', 'open')) { closeBiStore(); return true; }
   if (open('blogImportOverlay', 'open')) { closeBlogImport(); return true; }
   if (open('selectSheetPanel', 'show')) { closeSelectSheet(); return true; }
