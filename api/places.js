@@ -709,11 +709,16 @@ module.exports = async function handler(req, res) {
       if (!pid) return res.status(400).json({ error: 'placeId 필요' });
       const rows = (await db.execute({ sql: 'SELECT user_id, tags FROM place_recommends WHERE place_id=?', args: [pid] })).rows;
       const tagCount = new Map();
-      let mine = { recommended: false, tags: [] };
+      let mine = { recommended: false, tags: [], hasReview: false };
       for (const r of rows) {
         let ts = []; try { ts = JSON.parse(r.tags || '[]'); } catch (e) {}
         for (const t of ts) tagCount.set(t, (tagCount.get(t) || 0) + 1);
-        if (session && Number(r.user_id) === Number(session.userId)) mine = { recommended: true, tags: ts };
+        if (session && Number(r.user_id) === Number(session.userId)) { mine.recommended = true; mine.tags = ts; }
+      }
+      // 후기 보유 여부(추천 자격) — 클라가 CTA 탭 시점에 미등록이면 게이트 띄우게.
+      if (session) {
+        const hr = (await db.execute({ sql: 'SELECT 1 FROM reviews WHERE place_id=? AND user_id=? AND COALESCE(hidden,0)=0 LIMIT 1', args: [pid, session.userId] })).rows.length;
+        mine.hasReview = !!hr;
       }
       const tags = [...tagCount.entries()].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count);
       // 아바타: 먼저 추천한 순(created_at ASC) 최대 3명의 프로필 이미지(없으면 null → 클라가 기본 아바타)

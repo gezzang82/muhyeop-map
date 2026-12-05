@@ -1766,6 +1766,7 @@ function openRecommendSheet(pid, opts) {
     category = place.category;
     const d = _recData[pid] || {};
     if (d.mine && d.mine.recommended) { editing = true; preTags = d.mine.tags || []; }
+    else if (d.mine && d.mine.hasReview === false) { openRecommendGate(pid); return; }  // 후기 미등록 → 태그시트 대신 게이트 먼저
   }
   _recSheetTags = recTagsForCategory(category);
   _recSheetSel = new Set(preTags.filter(t => _recSheetTags.includes(t)));
