@@ -1776,7 +1776,8 @@ function renderRecPanel(pid) {
     // 패널은 absolute overlay(리스트 위로 뜸)라 그 자체로는 카드/시트 높이를 못 키움 →
     //  보이는 pane에 패널 높이만큼 min-height 예약 → 카드가 패널을 '덮는 만큼'만 자람(스택 아님).
     //  PC·모바일 공용. (패널은 .rc-panel-in max-height 380으로 캡돼 과도한 성장 없음)
-    if (activePane) requestAnimationFrame(() => { const h = panel.offsetHeight; if (h) activePane.style.minHeight = h + 'px'; });
+    //  +16: 박스 아래 여백(카드 바닥에 너무 붙지 않게)
+    if (activePane) requestAnimationFrame(() => { const h = panel.offsetHeight; if (h) activePane.style.minHeight = (h + 16) + 'px'; });
   });
 }
 
@@ -1839,12 +1840,9 @@ function openRecommendSheet(pid, opts) {
   if (sub) sub.textContent = '추천 포인트를 하나 이상 골라주세요';
   const btn = document.getElementById('recSheetSubmit');
   if (btn) btn.textContent = editing ? '수정하기' : '추천하기';
-  const cancelBtn = document.getElementById('recSheetCancel');
-  if (cancelBtn) {
-    cancelBtn.hidden = false;                                    // 추천하기 좌측에 항상 취소 노출(배치 포함)
-    if (!isBatch && editing) { cancelBtn.textContent = '추천 취소'; cancelBtn.onclick = cancelRecommend; }   // 매장상세 수정=추천 취소(삭제)
-    else { cancelBtn.textContent = '취소'; cancelBtn.onclick = function () { closeRecommendSheet(); }; }       // 첫 추천·배치=취소(닫기)
-  }
+  // 하단 좌측 버튼은 '취소'(닫기)로 통일(추천 취소로 오인 클릭 방지). '추천 취소'(삭제)는 버튼 위 텍스트 링크로 분리.
+  const removeLink = document.getElementById('recSheetRemove');
+  if (removeLink) removeLink.hidden = !(editing && !isBatch);   // 추천 취소(삭제)는 매장상세 수정 상태에서만
   recSheetSyncBtn();
   if (!isBatch) _lowerDetailSheetForRec();   // 상세 시트에서 열렸으면 상세를 내리고(겹침 방지)
   const ov = document.getElementById('recSheetOverlay');
