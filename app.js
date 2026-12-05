@@ -1746,7 +1746,7 @@ function renderRecPanel(pid) {
     const tagHtml = (d.tags || []).map(t => `<span class="rc-tagcount">${rvEsc(t.tag)} ${t.count}</span>`).join('');
     const btn = mine
       ? `<button class="rc-panel-btn done" onclick="openRecommendSheet(${pid})"><span class="rc-check">✓</span> 추천함</button>`
-      : `<button class="rc-panel-btn" onclick="openRecommendSheet(${pid})">👍 이 매장을 추천해요</button>`;
+      : `<button class="rc-panel-btn" onclick="openRecommendSheet(${pid})">👍 나도 이 매장을 추천하기</button>`;   // 다른 유저만 추천한 상태(Figma 2368:76829)
     panel.hidden = false;
     panel.innerHTML = `<div class="rc-panel-in">
       <div class="rc-panel-head">
