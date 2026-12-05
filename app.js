@@ -1658,7 +1658,7 @@ function detailTabsHtml(place) {
   // 운영자: 우측 슬롯이 탭을 따라감 — 캠페인 탭=추천(CTA/집계) / 후기 탭=후기 등록 버튼. 집계 패널은 리스트 위로 뜨는 레이어.
   //  일반 유저: 기존처럼 후기 등록 버튼 고정(추천 기능 비노출).
   const inner = op
-    ? `<div class="rc-slot" data-place="${place.id}">${recSlotHtml(place.id)}</div><div class="rc-panel" data-place="${place.id}" hidden></div>`
+    ? `<div class="rc-slot" data-place="${place.id}">${_recData[place.id] ? recSlotHtml(place.id) : ''}</div><div class="rc-panel" data-place="${place.id}" hidden></div>`   // 데이터 모르면 빈 슬롯 → loadRecommend가 올바른 상태로 채움(CTA→집계 깜빡임 방지)
     : recRegBtnHtml(place.id);
   return `<div class="rv-tabs-row">
       <div class="rv-tabs">
