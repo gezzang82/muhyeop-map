@@ -5053,6 +5053,26 @@ body.pc-community-mode .sc-cmt-bar { display: none !important; }
 .rc-sheet-panel.show { transform: translateY(0); }
 .rc-sheet-head { margin-bottom: 16px; }
 .rc-sheet-title { font-size: 18px; font-weight: 600; color: #1a1a1a; }
+
+/* 매장 추천 게이트(후기 미등록) — Figma 2368:76138 정확 반영 */
+.rc-gate-panel {
+  position: absolute; left: 0; right: 0; bottom: 0; background: #fff;
+  border-radius: 16px 16px 0 0; z-index: 1001;
+  display: flex; flex-direction: column;
+  padding-bottom: max(20px, env(safe-area-inset-bottom));
+  transform: translateY(100%); transition: transform .3s cubic-bezier(.4,0,.2,1);
+}
+.rc-gate-panel.show { transform: translateY(0); }
+.rc-gate-head { display: flex; align-items: center; gap: 8px; padding: 16px 20px 20px; }
+.rc-gate-header { flex: 1; font-size: 18px; font-weight: 600; color: #1f1f1f; }        /* SemiBold 18 */
+.rc-gate-close { background: none; border: none; padding: 0; cursor: pointer; line-height: 0; }
+.rc-gate-body { padding: 16px 20px 32px; text-align: center; display: flex; flex-direction: column; gap: 8px; }
+.rc-gate-title { font-size: 20px; font-weight: 500; color: #000; letter-spacing: -0.4px; }  /* Medium 20 */
+.rc-gate-desc { font-size: 16px; font-weight: 400; color: #777; line-height: 24px; }        /* Regular 16 / 24 */
+.rc-gate-desc b { font-weight: 700; color: #000; }                                          /* 진짜 가본 사람 */
+.rc-gate-btns { display: flex; gap: 8px; padding: 0 20px; }
+.rc-gate-cancel { width: 140px; height: 56px; flex: none; border: 1px solid rgba(170,170,170,0.87); background: #fff; border-radius: 8px; font-size: 18px; color: #000; cursor: pointer; font-family: inherit; }
+.rc-gate-confirm { flex: 1; height: 56px; border: none; background: #e82a2d; color: #fff; border-radius: 8px; font-size: 18px; font-weight: 700; cursor: pointer; font-family: inherit; }
 .rc-sheet-sub { font-size: 14px; color: #777; margin-top: 8px; }
 .rc-sheet-chips { display: flex; flex-wrap: wrap; gap: 12px 10px; overflow-y: auto; }
 .rc-chip {

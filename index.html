@@ -25,7 +25,7 @@
   <link rel="apple-touch-icon" href="image/favicon-180.png">
   <link rel="manifest" href="site.webmanifest">
   <meta name="theme-color" content="#F51122">
-  <link rel="stylesheet" href="style.css?v=297">
+  <link rel="stylesheet" href="style.css?v=298">
   <link rel="preconnect" href="https://cdn.jsdelivr.net">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
   <script>
@@ -1255,6 +1255,22 @@
         <a class="rc-sheet-cancel" id="recSheetCancel" href="javascript:void(0)" onclick="cancelRecommend()" hidden>추천 취소</a>
         <button class="rc-sheet-submit" id="recSheetSubmit" onclick="submitRecommend()" disabled>추천하기</button>
       </div>
+      <!-- 매장 추천 게이트(후기 미등록) 바텀시트 — Figma 2368:76138 -->
+      <div id="recGateOverlay" class="rc-sheet-overlay" onclick="closeRecGate()"></div>
+      <div id="recGatePanel" class="rc-gate-panel">
+        <div class="rc-gate-head">
+          <span class="rc-gate-header">매장 추천</span>
+          <button class="rc-gate-close" onclick="closeRecGate()"><img src="image/ic_popup_close_16.svg" width="16" height="16" alt="닫기"></button>
+        </div>
+        <div class="rc-gate-body">
+          <p class="rc-gate-title">다녀온 리뷰어만 추천할 수 있어요</p>
+          <p class="rc-gate-desc">아무나 누르는 추천은 믿기 어렵잖아요.<br>체험 후기를 남긴 리뷰어만 추천할 수 있어서,<br><b>진짜 가본 사람</b>의 추천만 지도에 쌓여요.</p>
+        </div>
+        <div class="rc-gate-btns">
+          <button class="rc-gate-cancel" onclick="closeRecGate()">취소</button>
+          <button class="rc-gate-confirm" onclick="recGateConfirm()">후기 등록하기</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -1626,7 +1642,7 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/bodymovin/5.12.2/lottie.min.js"></script>
-  <script src="app.js?v=309"></script>
+  <script src="app.js?v=310"></script>
   <!-- Vercel Web Analytics 제거(2026-11-05): 자체 방문집계(site_daily/?visit=1)와 중복이라 Web Analytics Events 비용만 발생 → 삭제 -->
 
 </body>

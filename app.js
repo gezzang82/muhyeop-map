@@ -1853,11 +1853,29 @@ async function cancelRecommend() {
   await loadRecommend(places.find(p => p.id === pid) || { id: pid });
   showToast('추천을 취소했어요');
 }
-// 후기 미등록자 게이트(POST 403) — 후기 작성으로 유도
+// 후기 미등록자 게이트 — 후기 작성으로 유도(Figma 2368:76138 전용 바텀시트).
+//  showAlert(textContent)는 줄내림·볼드·Figma 타이포가 안 돼 전용 시트로 분리.
+let _recGatePid = null;
 function openRecommendGate(pid) {
-  showAlert('다녀온 리뷰어만 추천할 수 있어요',
-    '아무나 누르는 추천은 믿기 어렵잖아요. 체험 후기를 남긴 리뷰어만 추천할 수 있어서, 진짜 가본 사람의 추천만 지도에 쌓여요.',
-    { header: '매장 추천', align: 'left', twoButton: true, cancelText: '취소', confirmText: '후기 등록하기', onConfirm: () => { if (typeof openReviewForm === 'function') openReviewForm(pid); } });
+  _recGatePid = pid;
+  const ov = document.getElementById('recGateOverlay');
+  const panel = document.getElementById('recGatePanel');
+  // 숨은 모달 탈출 — recSheet와 동일하게 body로 끌어올림
+  if (ov && ov.parentElement !== document.body) document.body.appendChild(ov);
+  if (panel && panel.parentElement !== document.body) document.body.appendChild(panel);
+  if (ov) ov.classList.add('show');
+  if (panel) { panel.style.display = ''; requestAnimationFrame(() => panel.classList.add('show')); }
+}
+function closeRecGate() {
+  const ov = document.getElementById('recGateOverlay');
+  const panel = document.getElementById('recGatePanel');
+  if (panel) panel.classList.remove('show');
+  setTimeout(() => { if (ov) ov.classList.remove('show'); if (panel) panel.style.display = 'none'; }, 280);
+}
+function recGateConfirm() {
+  const pid = _recGatePid;
+  closeRecGate();
+  if (typeof openReviewForm === 'function') openReviewForm(pid);
 }
 // 후기 탭 라벨에 건수 표시(Figma 1243-10777): "후기 N". 0/미상이면 숫자 없이 "후기"만(없으면 표시안함).
 //  열린 상세(모바일 시트/PC 카드) 모두 갱신 — 동시에 하나만 열리므로 전역 셀렉터로 안전.
@@ -9412,6 +9430,7 @@ function _closeTopOverlayForBack() {
   const shown = (id) => { const el = document.getElementById(id); return !!(el && !el.hidden); };
   // 위에 뜬(모달성 강한) 것부터 — 공통 바텀시트/모달의 기존 close 함수 재사용
   if (open('alertPopupOverlay', 'open')) { closeAlertPopup(); return true; } // 종료확인 등 공통 알림시트 = 취소
+  if (open('recGateOverlay', 'show')) { closeRecGate(); return true; } // 추천 게이트 바텀시트
   if (open('recSheetOverlay', 'show')) { closeRecommendSheet(); return true; } // 추천 태그 바텀시트
   if (open('biStoreOverlay', 'open')) { closeBiStore(); return true; }
   if (open('blogImportOverlay', 'open')) { closeBlogImport(); return true; }
