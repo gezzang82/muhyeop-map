@@ -5002,7 +5002,7 @@ body.pc-community-mode .sc-cmt-bar { display: none !important; }
   font-size: 15px; color: #333; font-family: inherit;
 }
 /* Figma 2368:75553 — 텍스트 primary(검정)·Regular, 끝에 꺽쇠 */
-.rc-cta { color: #1f1f1f; font-weight: 400; gap: 8px; }
+.rc-cta { color: #1f1f1f; font-weight: 400; gap: 8px; font-size: 14px; }
 .rc-cta .rc-emoji { font-size: 15px; }
 .rc-cta-chev { flex: none; opacity: .9; }
 .rc-agg-txt { font-size: 15px; color: #1a1a1a; }
