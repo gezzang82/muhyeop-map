@@ -1734,7 +1734,13 @@ function toggleRecPanel(pid) {
 function renderRecPanel(pid) {
   const d = _recData[pid];
   document.querySelectorAll(`.rc-panel[data-place="${pid}"]`).forEach(panel => {
-    if (_detailTab !== 'campaign' || !_recExpanded[pid] || !d || !d.count) { panel.hidden = true; panel.innerHTML = ''; return; }
+    const row = panel.closest('.rv-tabs-row');
+    const camp = row && row.parentElement ? row.parentElement.querySelector('.rv-pane-campaign') : null;
+    if (_detailTab !== 'campaign' || !_recExpanded[pid] || !d || !d.count) {
+      panel.hidden = true; panel.innerHTML = '';
+      if (camp) camp.style.minHeight = '';   // 접힘 → 확보 공간 해제
+      return;
+    }
     const mine = d.mine && d.mine.recommended;
     const tagHtml = (d.tags || []).map(t => `<span class="rc-tagcount">${rvEsc(t.tag)} ${t.count}</span>`).join('');
     const btn = mine
@@ -1749,6 +1755,8 @@ function renderRecPanel(pid) {
       <div class="rc-tagcounts">${tagHtml}</div>
       ${btn}
     </div>`;
+    // 패널은 absolute 레이어라 시트 높이를 못 키움 → 캠페인 pane에 패널 높이만큼 최소높이를 줘 시트가 커지고 패널 밑이 안 잘리게.
+    if (camp) requestAnimationFrame(() => { const h = panel.offsetHeight; if (h) camp.style.minHeight = (h + 16) + 'px'; });
   });
 }
 
