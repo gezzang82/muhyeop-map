@@ -5122,6 +5122,8 @@ body.pc-community-mode .sc-cmt-bar { display: none !important; }
   .rc-sheet-panel.show, .rc-gate-panel.show { transform: translate(-50%, -50%) scale(1); }
   .rc-sheet-panel { padding: 24px 20px 20px; }   /* 팝업이라 하단 safe-area 불필요 */
   .rc-gate-btns { padding: 0 20px 20px; }
+  /* 집계 박스는 카드(상세 박스)보다 좁게 — 좌우 20px 마진(매장명/탭/캠페인과 동일 인셋) */
+  .pc-card .rc-panel-in { margin: 0 20px; }
 }
 /* 집계 패널은 '리스트 위로 뜨는 overlay'(카드 안에서 리스트를 덮음) → 패널을 열어도 카드가
    길어지지 않음(카드 높이 = 헤더+탭+max(리스트,패널)). 패널이 리스트보다 커도 삐져나오지
