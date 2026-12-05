@@ -1659,11 +1659,9 @@ function _defaultDetailTab(place) {
 }
 function detailTabsHtml(place) {
   const def = _defaultDetailTab(place);
-  // ⚠️ 매장 추천 기능은 공개 전 '운영자 QA' 단계 — isOperator()만 노출. 일반 유저는 기존 레이아웃(후기 등록 버튼 탭 행에 유지).
-  //  운영자: 우측 = 추천 슬롯(loadRecommend가 채움, 후기 등록은 후기 탭 안으로 이동) / 일반: 우측 = 후기 등록 버튼(기존).
-  const op = isOperatorOptimistic();   // ⚠️ auth 확정 전(앱 실행 직후 매장 열기)에도 캐시로 운영자 판정 → 비운영자 레이아웃(후기등록) 잘못 노출 방지. 첫 설치(캐시없음)는 refreshAuthUI가 확정 시 재렌더.
-  // 운영자: 우측 슬롯이 탭을 따라감 — 캠페인 탭=추천(CTA/집계) / 후기 탭=후기 등록 버튼. 집계 패널은 리스트 위로 뜨는 레이어.
-  //  일반 유저: 기존처럼 후기 등록 버튼 고정(추천 기능 비노출).
+  // 매장 추천 = 전체 공개(2026-12-05). 우측 슬롯 = 추천(CTA/집계), 후기 등록은 후기 탭 안(빈 상태 버튼/게이트).
+  //  (롤백하려면 const op = isOperatorOptimistic()로 되돌려 운영자만 노출)
+  const op = true;
   const inner = op
     ? `<div class="rc-slot" data-place="${place.id}">${_recData[place.id] ? recSlotHtml(place.id) : recSlotInitHtml(place)}</div><div class="rc-panel" data-place="${place.id}" hidden></div>`   // _recData 전엔 지도의 recCount로 CTA/집계 즉시 결정(지연·깜빡임 제거), loadRecommend가 실제값으로 교체
     : recRegBtnHtml(place.id);
@@ -1718,7 +1716,7 @@ let _recData = {};       // placeId -> {count, tags:[{tag,count}], mine:{recomme
 let _recExpanded = {};   // placeId -> bool (집계 펼침)
 
 async function loadRecommend(place) {
-  if (!place || !isOperatorOptimistic()) return;   // 공개 전 운영자 QA 전용(auth 확정 전에도 캐시로 판정 → 앱 실행 직후도 집계 로드)
+  if (!place) return;   // 매장 추천 전체 공개(2026-12-05)
   const pid = place.id;
   try {
     const d = await fetch(`/api/places?recommend=place&placeId=${pid}`, { credentials: 'same-origin' }).then(r => r.json());
@@ -2011,7 +2009,7 @@ function switchDetailTab(placeId, tab) {
   if (camp) camp.style.display = tab === 'campaign' ? '' : 'none';
   if (rev) rev.style.display = tab === 'review' ? '' : 'none';
   document.querySelectorAll('.rv-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-  if (isOperatorOptimistic()) updateDetailSlot(placeId);   // 우측 슬롯 전환(캠페인=추천 / 후기=후기등록) + 패널 접기
+  updateDetailSlot(placeId);   // 추천 슬롯 갱신 + 패널 접기(매장 추천 전체 공개)
   if (tab === 'review' && !_reviewLoaded) { _reviewLoaded = true; loadReviews(placeId); }
 }
 
@@ -4842,8 +4840,8 @@ function biRowHtml(it, i) {
         <p class="bi-store-addr">${rvEsc(addr || '')}</p>
       </div>`;
   // 매장 후보(auto 또는 confirm 제안)가 있으면 추천 버튼 — 박스 '안'에 들어감(Figma 2368:75959). 매장없음만 버튼 없음.
-  // ⚠️ 추천 기능 공개 전 운영자 QA 전용 → isOperator()만.
-  const recBtn = (isOperator() && it._placeId && st)
+  // 블로그 배치 추천 버튼 — 매장 추천 전체 공개(2026-12-05).
+  const recBtn = (it._placeId && st)
     ? (it._recTags && it._recTags.length
         ? `<button class="bi-rec-btn done" onclick="biOpenRec(${i})">👍 추천 완료</button>`
         : `<button class="bi-rec-btn" onclick="biOpenRec(${i})">👍 이 매장을 추천해요</button>`)
