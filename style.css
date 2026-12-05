@@ -5057,25 +5057,25 @@ body.pc-community-mode .sc-cmt-bar { display: none !important; }
 .rc-sheet-head { margin-bottom: 16px; }
 .rc-sheet-title { font-size: 18px; font-weight: 600; color: #1a1a1a; }
 
-/* 매장 추천 게이트(후기 미등록) — Figma 2368:76138 정확 반영 */
+/* 매장 추천 게이트(후기 미등록) — 앱 표준 confirm 바텀시트(회원탈퇴 .login-modal/.withdraw-*)와 간격·버튼 동일 */
 .rc-gate-panel {
   position: absolute; left: 0; right: 0; bottom: 0; background: #fff;
   border-radius: 16px 16px 0 0; z-index: 1001;
   display: flex; flex-direction: column;
-  padding-bottom: max(20px, env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom, 0px);   /* 표준: 버튼영역 20px + 세이프에어리어 */
   transform: translateY(100%); transition: transform .3s cubic-bezier(.4,0,.2,1);
 }
 .rc-gate-panel.show { transform: translateY(0); }
-.rc-gate-head { display: flex; align-items: center; gap: 8px; padding: 16px 20px 20px; }
-.rc-gate-header { flex: 1; font-size: 18px; font-weight: 600; color: #1f1f1f; }        /* SemiBold 18 */
+.rc-gate-head { display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 16px 20px 20px; }  /* 표준 헤더 min-height 60 → 타이틀 상단 간격 일치 */
+.rc-gate-header { flex: 1; font-size: 18px; font-weight: 600; color: #1a1a1a; }
 .rc-gate-close { background: none; border: none; padding: 0; cursor: pointer; line-height: 0; }
 .rc-gate-body { padding: 16px 20px 32px; text-align: center; display: flex; flex-direction: column; gap: 8px; }
-.rc-gate-title { font-size: 20px; font-weight: 500; color: #000; letter-spacing: -0.4px; }  /* Medium 20 */
-.rc-gate-desc { font-size: 16px; font-weight: 400; color: #777; line-height: 24px; }        /* Regular 16 / 24 */
-.rc-gate-desc b { font-weight: 700; color: #000; }                                          /* 진짜 가본 사람 */
-.rc-gate-btns { display: flex; gap: 8px; padding: 0 20px; }
-.rc-gate-cancel { width: 140px; height: 56px; flex: none; border: 1px solid rgba(170,170,170,0.87); background: #fff; border-radius: 8px; font-size: 18px; color: #000; cursor: pointer; font-family: inherit; }
-.rc-gate-confirm { flex: 1; height: 56px; border: none; background: #e82a2d; color: #fff; border-radius: 8px; font-size: 18px; font-weight: 700; cursor: pointer; font-family: inherit; }
+.rc-gate-title { font-size: 20px; font-weight: 500; color: #000; letter-spacing: -0.4px; }
+.rc-gate-desc { font-size: 16px; font-weight: 400; color: #777; line-height: 24px; }
+.rc-gate-desc b { font-weight: 700; color: #000; }
+.rc-gate-btns { display: flex; gap: 8px; padding: 0 20px 20px; }   /* 표준 .withdraw-actions와 동일 */
+.rc-gate-cancel { flex: 4 1 0; height: 56px; border: 1px solid rgba(170,170,170,0.87); background: #fff; border-radius: 8px; font-size: 18px; color: #000; cursor: pointer; font-family: inherit; }
+.rc-gate-confirm { flex: 6 1 0; height: 56px; border: none; background: #e82a2d; color: #fff; border-radius: 8px; font-size: 18px; font-weight: 700; cursor: pointer; font-family: inherit; }
 .rc-sheet-sub { font-size: 14px; color: #777; margin-top: 8px; }
 .rc-sheet-chips { display: flex; flex-wrap: wrap; gap: 12px 10px; overflow-y: auto; }
 .rc-chip {
@@ -5089,7 +5089,7 @@ body.pc-community-mode .sc-cmt-bar { display: none !important; }
 .rc-sheet-cancel { display: block; text-align: center; color: #999; font-size: 14px; text-decoration: underline; margin: 16px 0 4px; cursor: pointer; }
 .rc-sheet-cancel[hidden] { display: none; }   /* 처음 추천(editing 아님)엔 '추천 취소' 숨김 — display:block이 hidden 속성 덮어쓰던 것 교정 */
 .rc-sheet-submit {
-  margin-top: 20px; width: 100%; height: 55px; border-radius: 8px; border: none;
+  margin-top: 20px; width: 100%; height: 56px; border-radius: 8px; border: none;   /* 표준 주요버튼 높이 56 */
   background: #e82a2d; color: #fff; font-size: 18px; font-weight: 700; cursor: pointer; font-family: inherit;
 }
 .rc-sheet-submit:disabled { background: #e2e2e2; color: #fff; cursor: default; }
