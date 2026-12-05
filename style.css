@@ -5100,6 +5100,20 @@ body.pc-community-mode .sc-cmt-bar { display: none !important; }
 }
 .rc-sheet-submit:disabled { background: #e2e2e2; color: #fff; cursor: default; }
 
+/* 추천 포인트/게이트 시트 — PC에선 바텀시트가 아니라 '가운데 팝업'(우리 PC 팝업 타입과 동일 결).
+   패널·오버레이가 형제라 flex 센터링이 안 먹어 → 패널 자체를 position:fixed 중앙정렬 + scale 애니. */
+@media (hover: hover) and (pointer: fine) {
+  .rc-sheet-overlay.show { display: block; position: fixed; inset: 0; }
+  .rc-sheet-panel, .rc-gate-panel {
+    position: fixed; left: 50%; top: 50%; right: auto; bottom: auto;
+    width: 380px; max-width: calc(100vw - 40px); max-height: 80vh;
+    border-radius: 16px; transform: translate(-50%, -50%) scale(0.96);
+  }
+  .rc-sheet-panel.show, .rc-gate-panel.show { transform: translate(-50%, -50%) scale(1); }
+  .rc-sheet-panel { padding: 24px 20px 20px; }   /* 팝업이라 하단 safe-area 불필요 */
+  .rc-gate-btns { padding: 0 20px 20px; }
+}
+
 /* 후기 탭 안 '후기 등록' 버튼 (탭 행에서 이동) */
 .rv-pane-register {
   display: inline-flex; align-items: center; gap: 6px; align-self: flex-end;

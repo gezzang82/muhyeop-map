@@ -884,6 +884,7 @@ function initMap() {
     if (!openPcCardPlaceId) return;
     if (e.target.closest('.map-pin')) return;
     if (e.target.closest('#pcCard')) return;
+    if (e.target.closest('.rc-sheet-overlay, .rc-sheet-panel, .rc-gate-panel')) return;   // 추천/게이트 팝업(PC) 클릭은 카드 닫기 아님(시트 자체 onclick이 처리)
     if (e.target.closest('#map') && !e.target.closest('.mobile-search-bar') && !e.target.closest('.btn-my-location')) return;
     closePcCard();
   });
@@ -1733,7 +1734,10 @@ function recCtaHtml(pid) {
 }
 function toggleRecPanel(pid) {
   _recExpanded[pid] = !_recExpanded[pid];
-  updateDetailSlot(pid);   // 캐럿 방향 갱신 + 패널 토글
+  // ⚠️ 슬롯 전체 재렌더(updateDetailSlot)는 '클릭된 버튼'을 DOM에서 떼어내 → PC 바깥클릭 핸들러가
+  //  e.target.closest('#pcCard')에 안 걸려 카드를 닫아버림. 캐럿만 제자리 토글 + 패널만 갱신.
+  document.querySelectorAll(`.rc-slot[data-place="${pid}"] .rc-caret`).forEach(c => c.classList.toggle('up', !!_recExpanded[pid]));
+  renderRecPanel(pid);
 }
 // 집계 패널(레이어) — Figma 2368:76815: 리스트 위로 뜨는 흰 카드(테두리+그림자). 두 탭(캠페인/후기) 모두 펼침일 때.
 function renderRecPanel(pid) {
