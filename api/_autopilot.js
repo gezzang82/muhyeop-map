@@ -235,15 +235,27 @@ async function runAutopilot({ db, dry = false, deadlineTs = 0, places: _places =
       if (!dry) await markHuman(db, r.id, '좌표변환 실패');
       review++; record(r, 'review', '좌표변환 실패'); continue;
     }
-    // 좌표 확보 후: 같은 이름 + 가까운 위치(100m)의 매장이 이미 있으면 그 매장에 캠페인 추가(기존매장 취급)로 자동등록.
+    // 좌표 확보 후: 같은(또는 지점명 차이만 나는) 이름 + 가까운 위치의 매장이 이미 있으면 그 매장에 캠페인 추가(기존매장 취급)로 자동등록.
     // 스크래핑 classify 이후 등록된 매장을 AI가 '중복의심'으로 검수 보내던 것 → 자동등록으로 전환(AI 호출도 아낌).
+    // ⚠️ 이름은 '정규화 완전일치'뿐 아니라 '포함관계'(타로핑크썸↔타로핑크썸 홍대점, 간다무 야키토리↔간다무야키토리 병점본점)도 인정.
+    //    다른 지점(동명 프랜차이즈) 오병합은 거리 게이트(150m)로 차단 — 다른 지점은 좌표가 멀다.
     const cn = norm(r.name);
-    const existing = places.find((p) => p.lat != null && norm(p.name) === cn && distM(coords.lat, coords.lng, Number(p.lat), Number(p.lng)) < 100);
+    const existing = places.find((p) => {
+      if (p.lat == null) return false;
+      if (distM(coords.lat, coords.lng, Number(p.lat), Number(p.lng)) >= 150) return false;
+      const pn = norm(p.name);
+      if (pn === cn) return true;
+      // 지점명/띄어쓰기 차이: 한쪽이 다른쪽을 포함(짧은 쪽 길이>=3 로 generic 2글자 방지). 근접이라 같은 매장.
+      const short = pn.length <= cn.length ? pn : cn;
+      const long = pn.length <= cn.length ? cn : pn;
+      return short.length >= 3 && long.includes(short);
+    });
     if (existing) {
-      if (dry) { registered++; record(r, 'register', '기존매장(동일명·근접)'); continue; }
+      const note = norm(existing.name) === cn ? '기존매장(동일명·근접)' : '기존매장(지점명차이·근접)';
+      if (dry) { registered++; record(r, 'register', note); continue; }
       const cid = await insertCampaign(db, existing.id, r, r.category || '기타');
-      await markRegistered(db, r.id, cid, '기존매장(동일명·근접)');
-      registered++; record(r, 'register', '기존매장(동일명·근접)'); continue;
+      await markRegistered(db, r.id, cid, note);
+      registered++; record(r, 'register', note); continue;
     }
     if (aiCalls >= MAX_AI_CALLS) {
       if (!dry) await markHuman(db, r.id, '일일 AI 한도 — 다음 검수');
