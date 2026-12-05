@@ -1734,8 +1734,9 @@ function toggleRecPanel(pid) {
 function renderRecPanel(pid) {
   const d = _recData[pid];
   document.querySelectorAll(`.rc-panel[data-place="${pid}"]`).forEach(panel => {
-    const row = panel.closest('.rv-tabs-row');
-    const camp = row && row.parentElement ? row.parentElement.querySelector('.rv-pane-campaign') : null;
+    // 캠페인 pane은 모바일에선 .detail-scroll(패널은 .detail-fixed)에 있어 형제 parent로 못 찾음 → 공통 조상까지 올라가며 탐색(PC·모바일 공용).
+    let camp = null;
+    for (let s = panel.parentElement; s && !camp; s = s.parentElement) camp = s.querySelector('.rv-pane-campaign');
     if (_detailTab !== 'campaign' || !_recExpanded[pid] || !d || !d.count) {
       panel.hidden = true; panel.innerHTML = '';
       if (camp) camp.style.minHeight = '';   // 접힘 → 확보 공간 해제
