@@ -1930,8 +1930,9 @@ function closeRecGate(keepLowered) {
 }
 function recGateConfirm() {
   const pid = _recGatePid;
-  _recReturnDetail = false;   // 후기 등록 플로우로 이동 → 상세 복원 안 함(플래그도 소거)
-  closeRecGate(true);
+  // 상세는 내려둔 채 후기 등록으로 이동. 복원 플래그(_recReturnDetail)는 유지 →
+  //  후기 등록화면을 닫으면(back/등록완료) closeReviewForm이 상세(모집 중 협찬)를 다시 올림.
+  closeRecGate(true);   // keepLowered: 게이트 닫아도 상세는 안 올림(후기폼이 덮으므로)
   if (typeof openReviewForm === 'function') openReviewForm(pid);
 }
 // 후기 탭 라벨에 건수 표시(Figma 1243-10777): "후기 N". 0/미상이면 숫자 없이 "후기"만(없으면 표시안함).
@@ -2270,7 +2271,8 @@ function openReviewRegisterForPlace(place, afterSubmit) {
   rvOpenFormBase();
 }
 function closeReviewForm() {
-  closeSheetSlide('reviewFormOverlay', () => resetModalScroll('reviewFormOverlay'));
+  // 추천 게이트 경유로 열렸으면(상세가 내려가 있음) 닫을 때 상세 복원 — 아니면 no-op(_recReturnDetail=false).
+  closeSheetSlide('reviewFormOverlay', () => { resetModalScroll('reviewFormOverlay'); _raiseDetailSheetAfterRec(); });
 }
 // URL/힌트/등록버튼은 매장 선택 후에만 노출(디자인). off면 등록 footer도 숨김.
 function rvShowUrlStep(on) {
@@ -9511,6 +9513,7 @@ function _closeTopOverlayForBack() {
   if (open('opDashOverlay', 'open')) { closeOperatorDash(); return true; }  // 운영자 대시보드 = 닫기(back) → 밑의 MY
   if (open('reviewKingOverlay', 'open')) { closeReviewKing(); return true; }  // 후기왕 오버레이 = 닫기(back) → 밑의 커뮤니티 후기
   if (open('profileOverlay', 'open')) { closeProfileSheet(); return true; }
+  if (open('reviewFormOverlay', 'open')) { closeReviewForm(); return true; }  // 후기 등록 풀스크린 = 닫기(back) → 상세 복원
   if (open('modalOverlay', 'open')) { closeModal(); return true; }
   if (open('bannerPopupOverlay', 'show')) { closeBannerPopup(); return true; }
   if (open('mobileSheet', 'show')) { closeMobileSheet(); return true; }
