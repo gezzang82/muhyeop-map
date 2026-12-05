@@ -1789,6 +1789,12 @@ function openRecommendSheet(pid, opts) {
   opts = opts || {};
   const isBatch = (opts.batchIdx != null);
   if (!isBatch && !currentUser) { if (typeof openLoginSheet === 'function') openLoginSheet(); return; }
+  // ⚠️ 데이터 레이스: 첫 탭 땐 _recData(hasReview)가 아직 로드 전이라 게이트 판정을 못 해 태그시트가 잘못 떴음
+  //  → 미로드면 먼저 확보(loadRecommend) 후 재호출(1회). 그래야 후기 미등록이면 '게이트'가 정확히 뜸.
+  if (!isBatch && (!_recData[pid] || !_recData[pid].mine) && !opts._retried) {
+    loadRecommend(places.find(p => p.id === pid) || { id: pid }).then(() => openRecommendSheet(pid, Object.assign({}, opts, { _retried: true })));
+    return;
+  }
   let category = opts.category, preTags = [], editing = false;
   if (isBatch) {
     _recSheetBatchIdx = opts.batchIdx; _recSheetPid = null;
