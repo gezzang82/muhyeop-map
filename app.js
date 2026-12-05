@@ -4780,10 +4780,12 @@ function biRowHtml(it, i) {
       <p class="bi-store-hint">지역이 달라 매장 확인이 필요해요</p>
       ${recBtn}
     </div>`;
-  } else if (resolved) {  // 자동매칭 / 확정됨: 매칭 박스(빨강 핀) + (운영자)추천 버튼 (Figma 2001:59292 / 75959)
+  } else if (resolved) {  // 자동매칭 / 확정됨: 매칭 박스(빨강 핀) + (운영자)추천 버튼 아랫줄 (Figma 2001:59292 / 75959)
     storeBox = `<div class="bi-store-box bi-store-box-ok">
-      ${storeCol('image/ic_pin_matched.svg', st.name, st.address)}
-      ${it.confidence === 'confirm' ? `<button class="bi-change-btn" onclick="biOpenStore(${i})">변경</button>` : ''}
+      <div class="bi-store-head">
+        ${storeCol('image/ic_pin_matched.svg', st.name, st.address)}
+        ${it.confidence === 'confirm' ? `<button class="bi-change-btn" onclick="biOpenStore(${i})">변경</button>` : ''}
+      </div>
       ${recBtn}
     </div>`;
   }

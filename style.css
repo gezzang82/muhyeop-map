@@ -4708,7 +4708,7 @@ body.pc-community-mode .sc-cmt-bar { display: none !important; }
 .bi-row-date { margin: 0; font-size: 12px; color: #999; }
 /* 매장 박스 (2001:59292 매칭 / 59309 확인필요) */
 .bi-store-box { border-radius: 8px; padding: 10px; }
-.bi-store-box-ok { display: flex; align-items: center; gap: 8px; background: #f7f8fa; }
+.bi-store-box-ok { display: flex; flex-direction: column; align-items: stretch; gap: 8px; background: #f7f8fa; }
 .bi-store-box-warn { display: flex; flex-direction: column; gap: 8px; background: #fff9f0; border: 1px solid #f0d9a8; }
 .bi-store-head { display: flex; align-items: center; gap: 8px; }
 .bi-store-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -5099,7 +5099,7 @@ body.pc-community-mode .sc-cmt-bar { display: none !important; }
 
 /* 블로그 불러오기 배치 인라인 추천 버튼 */
 .bi-rec-btn {
-  margin-top: 8px; width: 100%; height: 44px; border-radius: 8px;
+  width: 100%; height: 44px; border-radius: 8px;
   border: 1px solid #e2e2e2; background: #fff; color: #333;
   font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
