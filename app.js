@@ -6422,7 +6422,12 @@ function onAlarmToggle() {
 // ===== 이벤트·공지 피드 (MY → 이벤트·공지). 한 테이블(type) 피드형 + 상단 필터(전체/공지/이벤트) =====
 let _notices = null;         // 목록 캐시(세션)
 let _noticeFilter = 'all';   // all | notice | event
-function noticeDateFmt(s) { return (s || '').slice(0, 10).replace(/-/g, '.'); }
+function noticeDateFmt(s) {
+  s = String(s || '');
+  // published_at은 UTC(datetime('now')) → KST 날짜로 변환(안 하면 자정 근처 하루 밀림). 날짜만(10자)이면 그대로.
+  if (s.length > 10) { const d = new Date(s.replace(' ', 'T') + 'Z'); if (!isNaN(d)) return new Date(d.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10).replace(/-/g, '.'); }
+  return s.slice(0, 10).replace(/-/g, '.');
+}
 function noticeTypeLabel(t) { return t === 'event' ? '이벤트' : '공지'; }
 
 async function openNoticeFeed() {
