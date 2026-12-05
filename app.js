@@ -1835,13 +1835,12 @@ function openRecommendSheet(pid, opts) {
 }
 function recChipHtml(tag) {
   const on = _recSheetSel.has(tag);
-  return `<button class="rc-chip${on ? ' on' : ''}" onclick="recSheetToggleChip(this,'${rvEsc(tag).replace(/'/g, "\\'")}')">${on ? '<span class="rc-chip-check">✓</span>' : ''}${rvEsc(tag)}</button>`;
+  // 체크(✓)는 Figma 2368:76091대로 모든 칩에 항상 표시(색은 currentColor → 미선택 회색·선택 빨강).
+  return `<button class="rc-chip${on ? ' on' : ''}" onclick="recSheetToggleChip(this,'${rvEsc(tag).replace(/'/g, "\\'")}')"><span class="rc-chip-check">✓</span>${rvEsc(tag)}</button>`;
 }
 function recSheetToggleChip(btn, tag) {
   if (_recSheetSel.has(tag)) _recSheetSel.delete(tag); else _recSheetSel.add(tag);
-  const on = _recSheetSel.has(tag);
-  btn.classList.toggle('on', on);
-  btn.innerHTML = (on ? '<span class="rc-chip-check">✓</span>' : '') + rvEsc(tag);
+  btn.classList.toggle('on', _recSheetSel.has(tag));   // 체크는 항상 유지, on 클래스로 색만 전환
   recSheetSyncBtn();
 }
 function recSheetSyncBtn() {

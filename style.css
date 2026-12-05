@@ -5054,7 +5054,7 @@ body.pc-community-mode .sc-cmt-bar { display: none !important; }
   transform: translateY(100%); transition: transform .3s cubic-bezier(.4,0,.2,1);
 }
 .rc-sheet-panel.show { transform: translateY(0); }
-.rc-sheet-head { margin-bottom: 16px; }
+.rc-sheet-head { margin-bottom: 20px; }   /* Figma 타이틀블록 pb-20 */
 .rc-sheet-title { font-size: 18px; font-weight: 600; color: #1a1a1a; }
 
 /* 매장 추천 게이트(후기 미등록) — 앱 표준 confirm 바텀시트(회원탈퇴 .login-modal/.withdraw-*)와 간격·버튼 동일 */
@@ -5077,15 +5077,17 @@ body.pc-community-mode .sc-cmt-bar { display: none !important; }
 .rc-gate-cancel { flex: 4 1 0; height: 56px; border: 1px solid rgba(170,170,170,0.87); background: #fff; border-radius: 8px; font-size: 18px; color: #000; cursor: pointer; font-family: inherit; }
 .rc-gate-confirm { flex: 6 1 0; height: 56px; border: none; background: #e82a2d; color: #fff; border-radius: 8px; font-size: 18px; font-weight: 700; cursor: pointer; font-family: inherit; }
 .rc-sheet-sub { font-size: 14px; color: #777; margin-top: 8px; }
-.rc-sheet-chips { display: flex; flex-wrap: wrap; gap: 12px 10px; overflow-y: auto; }
+.rc-sheet-chips { display: flex; flex-wrap: wrap; gap: 6px; overflow-y: auto; }   /* Figma gap 6 */
 .rc-chip {
   display: inline-flex; align-items: center; gap: 6px;
+  height: 40px; box-sizing: border-box;
   background: #fff; border: 1px solid #e2e2e2; border-radius: 22px;
-  padding: 11px 16px; font-size: 15px; color: #555; font-weight: 500;
+  padding: 0 16px; font-size: 14px; color: #555; font-weight: 500;
   cursor: pointer; font-family: inherit;
 }
 .rc-chip.on { background: #fdecec; border: 1.5px solid #e82a2d; color: #e82a2d; font-weight: 600; }
-.rc-chip-check { font-size: 13px; font-weight: 700; }
+.rc-chip-check { font-size: 12px; font-weight: 700; color: #e2e2e2; line-height: 1; }   /* Figma: 미선택 체크 #E2E2E2(연회색) */
+.rc-chip.on .rc-chip-check { color: #e82a2d; }   /* 선택 체크 빨강 */
 .rc-sheet-cancel { display: block; text-align: center; color: #999; font-size: 14px; text-decoration: underline; margin: 16px 0 4px; cursor: pointer; }
 .rc-sheet-cancel[hidden] { display: none; }   /* 처음 추천(editing 아님)엔 '추천 취소' 숨김 — display:block이 hidden 속성 덮어쓰던 것 교정 */
 .rc-sheet-submit {
