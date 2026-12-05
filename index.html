@@ -25,7 +25,7 @@
   <link rel="apple-touch-icon" href="image/favicon-180.png">
   <link rel="manifest" href="site.webmanifest">
   <meta name="theme-color" content="#F51122">
-  <link rel="stylesheet" href="style.css?v=309">
+  <link rel="stylesheet" href="style.css?v=310">
   <link rel="preconnect" href="https://cdn.jsdelivr.net">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
   <script>
@@ -1252,8 +1252,10 @@
           <p class="rc-sheet-sub" id="recSheetSub">추천 포인트를 하나 이상 골라주세요</p>
         </div>
         <div class="rc-sheet-chips" id="recSheetChips"></div>
-        <a class="rc-sheet-cancel" id="recSheetCancel" href="javascript:void(0)" onclick="cancelRecommend()" hidden>추천 취소</a>
-        <button class="rc-sheet-submit" id="recSheetSubmit" onclick="submitRecommend()" disabled>추천하기</button>
+        <div class="rc-sheet-btns">
+          <button class="rc-sheet-cancel" id="recSheetCancel" onclick="cancelRecommend()" hidden>추천 취소</button>
+          <button class="rc-sheet-submit" id="recSheetSubmit" onclick="submitRecommend()" disabled>추천하기</button>
+        </div>
       </div>
       <!-- 매장 추천 게이트(후기 미등록) 바텀시트 — Figma 2368:76138 -->
       <div id="recGateOverlay" class="rc-sheet-overlay" onclick="closeRecGate()"></div>

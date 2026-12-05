@@ -5087,10 +5087,15 @@ body.pc-community-mode .sc-cmt-bar { display: none !important; }
 .rc-chip.on { background: #fdecec; border: 1.5px solid #e82a2d; color: #e82a2d; font-weight: 600; }
 .rc-chip-check { width: 14px; height: 14px; flex: none; color: #e2e2e2; display: block; }   /* Figma 14px SVG · 미선택 #E2E2E2(연회색) */
 .rc-chip.on .rc-chip-check { color: #e82a2d; }   /* 선택 체크 빨강 */
-.rc-sheet-cancel { display: block; text-align: center; color: #999; font-size: 14px; text-decoration: underline; margin: 16px 0 4px; cursor: pointer; }
-.rc-sheet-cancel[hidden] { display: none; }   /* 처음 추천(editing 아님)엔 '추천 취소' 숨김 — display:block이 hidden 속성 덮어쓰던 것 교정 */
+.rc-sheet-btns { display: flex; gap: 8px; margin-top: 20px; }   /* 수정 상태: 추천취소+수정하기 나란히(Figma 2368:77229) */
+.rc-sheet-cancel {   /* 수정 상태 '추천 취소' = 아웃라인 버튼(140px 고정) */
+  flex: 0 0 140px; height: 56px; border-radius: 8px;
+  border: 1px solid rgba(170,170,170,0.87); background: #fff; color: #000;
+  font-size: 18px; font-weight: 400; cursor: pointer; font-family: inherit;
+}
+.rc-sheet-cancel[hidden] { display: none; }   /* 처음 추천(editing 아님)엔 '추천 취소' 숨김 → 수정하기 단독 전체폭 */
 .rc-sheet-submit {
-  margin-top: 20px; width: 100%; height: 56px; border-radius: 8px; border: none;   /* 표준 주요버튼 높이 56 */
+  flex: 1 1 0; height: 56px; border-radius: 8px; border: none;   /* 표준 주요버튼 높이 56 · 취소 숨김 시 단독 전체폭 */
   background: #e82a2d; color: #fff; font-size: 18px; font-weight: 700; cursor: pointer; font-family: inherit;
 }
 .rc-sheet-submit:disabled { background: #e2e2e2; color: #fff; cursor: default; }
