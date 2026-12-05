@@ -1658,7 +1658,7 @@ function detailTabsHtml(place) {
   // 운영자: 우측 슬롯이 탭을 따라감 — 캠페인 탭=추천(CTA/집계) / 후기 탭=후기 등록 버튼. 집계 패널은 리스트 위로 뜨는 레이어.
   //  일반 유저: 기존처럼 후기 등록 버튼 고정(추천 기능 비노출).
   const inner = op
-    ? `<div class="rc-slot" data-place="${place.id}">${recSlotHtml(place.id, def)}</div><div class="rc-panel" data-place="${place.id}" hidden></div>`
+    ? `<div class="rc-slot" data-place="${place.id}">${recSlotHtml(place.id)}</div><div class="rc-panel" data-place="${place.id}" hidden></div>`
     : recRegBtnHtml(place.id);
   return `<div class="rv-tabs-row">
       <div class="rv-tabs">
@@ -1672,17 +1672,15 @@ function detailTabsHtml(place) {
 function recRegBtnHtml(pid) {
   return `<button class="rv-register-btn" onclick="openReviewForm(${pid})"><img src="image/ic_naver_blog_20.png" width="20" height="20" alt="">후기 등록<img src="image/ic_chevron_right_gray.svg" width="8" height="8" alt="" class="rv-reg-chev"></button>`;
 }
-// 탭 행 우측 슬롯 내용 — 캠페인 탭=추천(집계/CTA), 후기 탭=후기 등록 버튼.
-function recSlotHtml(pid, tab) {
-  if (tab === 'review') return recRegBtnHtml(pid);
+// 탭 행 우측 슬롯 내용 — 캠페인/후기 탭 '동일'하게 추천(집계/CTA). (후기 등록 버튼은 후기 탭 리스트 안으로)
+function recSlotHtml(pid) {
   const d = _recData[pid];
   if (d && d.count > 0) return `<button class="rc-agg" onclick="toggleRecPanel(${pid})">${recAvatarsHtml(d.avatars, d.count)}<span class="rc-agg-txt"><b>${d.count}명</b>이 추천</span><img class="rc-caret${_recExpanded[pid] ? ' up' : ''}" src="image/ic_arrow_01.svg" width="9" height="5" alt=""></button>`;
   return recCtaHtml(pid);
 }
-// 현재 탭(_detailTab)에 맞춰 슬롯 갱신 + 후기 탭이면 집계 패널 접기.
+// 슬롯 갱신(집계/CTA) + 집계 패널 재배치(현재 보이는 pane 기준).
 function updateDetailSlot(pid) {
-  document.querySelectorAll(`.rc-slot[data-place="${pid}"]`).forEach(slot => { slot.innerHTML = recSlotHtml(pid, _detailTab); });
-  if (_detailTab !== 'campaign') { _recExpanded[pid] = false; }
+  document.querySelectorAll(`.rc-slot[data-place="${pid}"]`).forEach(slot => { slot.innerHTML = recSlotHtml(pid); });
   renderRecPanel(pid);
 }
 
@@ -1730,16 +1728,18 @@ function toggleRecPanel(pid) {
   _recExpanded[pid] = !_recExpanded[pid];
   updateDetailSlot(pid);   // 캐럿 방향 갱신 + 패널 토글
 }
-// 집계 패널(레이어) — Figma 2368:76815: 리스트 위로 뜨는 흰 카드(테두리+그림자). 캠페인 탭 + 펼침일 때만.
+// 집계 패널(레이어) — Figma 2368:76815: 리스트 위로 뜨는 흰 카드(테두리+그림자). 두 탭(캠페인/후기) 모두 펼침일 때.
 function renderRecPanel(pid) {
   const d = _recData[pid];
   document.querySelectorAll(`.rc-panel[data-place="${pid}"]`).forEach(panel => {
-    // 캠페인 pane은 모바일에선 .detail-scroll(패널은 .detail-fixed)에 있어 형제 parent로 못 찾음 → 공통 조상까지 올라가며 탐색(PC·모바일 공용).
-    let camp = null;
-    for (let s = panel.parentElement; s && !camp; s = s.parentElement) camp = s.querySelector('.rv-pane-campaign');
-    if (_detailTab !== 'campaign' || !_recExpanded[pid] || !d || !d.count) {
+    // pane은 모바일에선 .detail-scroll(패널은 .detail-fixed)에 있어 형제 parent로 못 찾음 → 공통 조상까지 올라가 탐색(PC·모바일 공용).
+    let root = panel.parentElement; while (root && !root.querySelector('.rv-pane-campaign')) root = root.parentElement;
+    const campPane = root ? root.querySelector('.rv-pane-campaign') : null;
+    const revPane = root ? root.querySelector('.rv-pane-review') : null;
+    const activePane = (_detailTab === 'review') ? revPane : campPane;   // 패널이 덮을 '현재 보이는' pane
+    if (!_recExpanded[pid] || !d || !d.count) {
       panel.hidden = true; panel.innerHTML = '';
-      if (camp) camp.style.minHeight = '';   // 접힘 → 확보 공간 해제
+      if (campPane) campPane.style.minHeight = ''; if (revPane) revPane.style.minHeight = '';   // 접힘 → 확보 공간 해제(양 pane)
       return;
     }
     const mine = d.mine && d.mine.recommended;
@@ -1756,8 +1756,8 @@ function renderRecPanel(pid) {
       <div class="rc-tagcounts">${tagHtml}</div>
       ${btn}
     </div>`;
-    // 패널은 absolute 레이어라 시트 높이를 못 키움 → 캠페인 pane에 패널 높이만큼 최소높이를 줘 시트가 커지고 패널 밑이 안 잘리게.
-    if (camp) requestAnimationFrame(() => { const h = panel.offsetHeight; if (h) camp.style.minHeight = (h + 16) + 'px'; });
+    // 패널은 absolute 레이어라 시트 높이를 못 키움 → 현재 보이는 pane에 패널 높이만큼 최소높이를 줘 시트가 커지고 패널 밑이 안 잘리게.
+    if (activePane) requestAnimationFrame(() => { const h = panel.offsetHeight; if (h) activePane.style.minHeight = (h + 16) + 'px'; });
   });
 }
 
@@ -2037,7 +2037,7 @@ function renderReviewPane(placeId, list) {
       </div>`;
   }
   const sortLabel = _reviewSort === 'likes' ? '좋아요 순' : '최신 순';
-  // 후기 등록 버튼은 탭 행 우측 슬롯(후기 탭일 때)·일반유저 고정으로 이동 → 리스트 안엔 두지 않음(중복 제거).
+  // 운영자: 탭 행 슬롯은 항상 '추천'이라, 후기 등록 진입은 후기 0개 빈 상태 버튼 또는 추천 게이트로만(리스트 상단 버튼 없음).
   return `<div class="rv-list-head">
       <span class="rv-count">총 ${list.length}건</span>
       <div class="rv-sort-wrap">
