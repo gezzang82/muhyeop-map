@@ -1136,6 +1136,10 @@ module.exports = async function handler(req, res) {
       })).rows[0];
       if (!row) return res.status(404).json({ error: '매장을 찾을 수 없어요.' });
       const p = toPlace(row); delete p.founderEmail;
+      try {
+        const rc = (await db.execute({ sql: 'SELECT COUNT(*) c FROM place_recommends WHERE place_id=?', args: [pid] })).rows[0];
+        if (rc && Number(rc.c)) p.recCount = Number(rc.c);   // 추천 1명+ 매장만 — 상세 즉시 집계 표시(map=1과 동일 규칙)
+      } catch (e) {}
       res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
       return res.status(200).json(p);
     }
@@ -1152,7 +1156,14 @@ module.exports = async function handler(req, res) {
               WHERE COALESCE(p.hidden,0)=0 AND ((${activeSub}) OR (${reviewSub}))`,
         args: [today],
       })).rows;
-      return res.status(200).json(rows.map(r => { const p = toPlace(r); delete p.founderEmail; p.hasReview = !!Number(r.has_review); return p; }));
+      // 추천수(place_recommends) — 1명 이상인 매장만 recCount 부착(0명은 생략 → payload 거의 안 늘고,
+      //  상세 열 때 호출 없이 CTA/집계를 즉시·정확히 결정. 상세의 태그·아바타는 열 때 loadRecommend가 채움).
+      const recMap = {};
+      try {
+        const rr = (await db.execute("SELECT place_id, COUNT(*) c FROM place_recommends GROUP BY place_id")).rows;
+        for (const row of rr) recMap[row.place_id] = Number(row.c);
+      } catch (e) {}
+      return res.status(200).json(rows.map(r => { const p = toPlace(r); delete p.founderEmail; p.hasReview = !!Number(r.has_review); const rc = recMap[p.id]; if (rc) p.recCount = rc; return p; }));
     }
     // 매장 검색(서버, 전체 비숨김 대상) — 지도셋에 없는 죽은 매장도 찾아서 후기 등록 가능하게. ?q=이름
     if (q.q !== undefined) {

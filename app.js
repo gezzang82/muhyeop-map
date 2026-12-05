@@ -1658,7 +1658,7 @@ function detailTabsHtml(place) {
   // 운영자: 우측 슬롯이 탭을 따라감 — 캠페인 탭=추천(CTA/집계) / 후기 탭=후기 등록 버튼. 집계 패널은 리스트 위로 뜨는 레이어.
   //  일반 유저: 기존처럼 후기 등록 버튼 고정(추천 기능 비노출).
   const inner = op
-    ? `<div class="rc-slot" data-place="${place.id}">${_recData[place.id] ? recSlotHtml(place.id) : ''}</div><div class="rc-panel" data-place="${place.id}" hidden></div>`   // 데이터 모르면 빈 슬롯 → loadRecommend가 올바른 상태로 채움(CTA→집계 깜빡임 방지)
+    ? `<div class="rc-slot" data-place="${place.id}">${_recData[place.id] ? recSlotHtml(place.id) : recSlotInitHtml(place)}</div><div class="rc-panel" data-place="${place.id}" hidden></div>`   // _recData 전엔 지도의 recCount로 CTA/집계 즉시 결정(지연·깜빡임 제거), loadRecommend가 실제값으로 교체
     : recRegBtnHtml(place.id);
   return `<div class="rv-tabs-row">
       <div class="rv-tabs">
@@ -1677,6 +1677,13 @@ function recSlotHtml(pid) {
   const d = _recData[pid];
   if (d && d.count > 0) return `<button class="rc-agg" onclick="toggleRecPanel(${pid})">${recAvatarsHtml(d.avatars, d.count)}<span class="rc-agg-txt"><b>${d.count}명</b>이 추천</span><img class="rc-caret${_recExpanded[pid] ? ' up' : ''}" src="image/ic_arrow_01.svg" width="9" height="5" alt=""></button>`;
   return recCtaHtml(pid);
+}
+// 상세 최초 렌더: _recData 로드 전엔 지도(?map=1/?id=)의 place.recCount로 CTA/집계를 즉시 결정(지연·깜빡임 제거).
+//  loadRecommend 응답이 오면 updateDetailSlot이 실제 아바타·mine 상태로 교체. recCount 없으면(0명) CTA.
+function recSlotInitHtml(place) {
+  const n = Number(place && place.recCount) || 0;
+  if (n > 0) return `<button class="rc-agg" onclick="toggleRecPanel(${place.id})">${recAvatarsHtml(null, n)}<span class="rc-agg-txt"><b>${n}명</b>이 추천</span><img class="rc-caret" src="image/ic_arrow_01.svg" width="9" height="5" alt=""></button>`;
+  return recCtaHtml(place.id);
 }
 // 슬롯 갱신(집계/CTA) + 집계 패널 재배치(현재 보이는 pane 기준).
 function updateDetailSlot(pid) {
