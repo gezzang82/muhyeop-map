@@ -4679,7 +4679,7 @@ function biFinishLoad(data) {
     store: it.store || '', region: it.region || '',
     match: it.match || null, confidence: it.confidence,
     _placeId: it.match ? it.match.placeId : null,
-    _store: it.match ? { name: it.match.name, address: it.match.address } : null,
+    _store: it.match ? { name: it.match.name, address: it.match.address, category: it.match.category || '' } : null,  // category도 보존 → 추천 태그가 매장상세와 동일
     _checked: it.confidence === 'auto'
   }));
   const wait = Math.max(0, 1500 - (Date.now() - _biLoadStart));  // 로딩이 너무 깜빡 지나가지 않게 최소 노출
@@ -4966,7 +4966,7 @@ async function biConfirmStore() {
   }
   if (it) {
     it._placeId = placeId;
-    it._store = { name: _biStorePick.name, address: _biStorePick.address };
+    it._store = { name: _biStorePick.name, address: _biStorePick.address, category: (_biStorePick.category || '') };  // category 보존(추천 태그용)
     it._userPicked = true;   // 사용자가 직접 확인/선택 → 매칭(빨강) 박스로 전환
     it._checked = true;
   }

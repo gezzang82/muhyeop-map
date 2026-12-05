@@ -103,7 +103,7 @@ function matchPlaceInMem(places, storeName, region) {
   //  단일 매장은 기존대로 부분일치 허용.
   const chain = rows.length > 1;
   const nameOk = chain ? chainNameOk(place._n, sn, regHit.length) : (place._n.includes(sn) || sn.includes(place._n));
-  return { placeId: place.id, name: place.name, address: place.address, confidence: (regHit.length && nameOk) ? 'auto' : 'confirm' };
+  return { placeId: place.id, name: place.name, address: place.address, category: place.category || '', confidence: (regHit.length && nameOk) ? 'auto' : 'confirm' };
 }
 // 체인 매칭 이름 게이트: 질의가 지점명까지 온전히 특정(full)하거나,
 //  질의가 후보에 포함 + 지역이 딱 1곳(regHit===1) + 후보의 '나머지'에 지점('점') 마커 없음(=영문/표기 변형)이면 auto.
@@ -119,7 +119,7 @@ async function matchPlace(db, storeName, region) {
   const sn = norm(storeName);
   if (sn.length < 2) return null;
   const rows = (await db.execute({
-    sql: "SELECT id, name, address FROM places WHERE COALESCE(hidden,0)=0 AND REPLACE(name,' ','') LIKE ? LIMIT 20",
+    sql: "SELECT id, name, address, category FROM places WHERE COALESCE(hidden,0)=0 AND REPLACE(name,' ','') LIKE ? LIMIT 20",
     args: ['%' + sn.slice(0, 6) + '%'],
   })).rows;
   if (!rows.length) return null;
@@ -132,7 +132,7 @@ async function matchPlace(db, storeName, region) {
   const chain = rows.length > 1;
   const pn = norm(place.name);
   const nameOk = chain ? chainNameOk(pn, sn, regHit.length) : (pn.includes(sn) || sn.includes(pn));
-  return { placeId: place.id, name: place.name, address: place.address, confidence: (regHit.length && nameOk) ? 'auto' : 'confirm' };
+  return { placeId: place.id, name: place.name, address: place.address, category: place.category || '', confidence: (regHit.length && nameOk) ? 'auto' : 'confirm' };
 }
 
 // 메인(배치): 블로그 → [{title, link, date, store, region, match, confidence}].
@@ -142,7 +142,7 @@ async function matchPlace(db, storeName, region) {
 async function importList({ db, blogId, existingUrls = new Set(), batch = 30, maxPages = 20 }) {
   // 매칭용 매장 메모리 1회 로드(글마다 DB 풀스캔 방지)
   let allPlaces = [];
-  try { allPlaces = (await db.execute("SELECT id, name, address FROM places WHERE COALESCE(hidden,0)=0")).rows; allPlaces.forEach(p => { p._n = norm(p.name); }); } catch (e) {}
+  try { allPlaces = (await db.execute("SELECT id, name, address, category FROM places WHERE COALESCE(hidden,0)=0")).rows; allPlaces.forEach(p => { p._n = norm(p.name); }); } catch (e) {}
 
   // 판정 캐시(url별 AI 판정 저장 → 같은 글은 재호출 안 함: 목록 안정 + AI 비용↓) + 사용자 제외(status='skip').
   //  매칭(matchPlaceInMem)은 캐시 안 하고 매번 live 계산(DB 최신 반영).
