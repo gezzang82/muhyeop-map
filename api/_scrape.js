@@ -2216,7 +2216,14 @@ async function runAssaview({ db, limit = 400, deadlineTs = 0, dedupe: _dedupe = 
   const today = new Date().toISOString().slice(0, 10);
   const dedupe = _dedupe || await loadDedupe(db);
   const doneIds = new Set((await db.execute("SELECT source_id FROM scraped_items WHERE platform='아싸뷰'")).rows.map((r) => String(r.source_id)));
-  let staged = 0, excluded = 0, dupActive = 0, failed = 0, processed = 0, noAddr = 0, expired = 0, timedOut = false;
+  // 마감 연장 재확인(renew, 2026-12-09): 아싸뷰는 캠페인 마감일을 계속 연장하는데, cp_id가 doneIds라 한 번 등록 후 재조회를 안 해
+  //  옛(지난) 마감일로 굳어 '만료'로 집계되던 문제(실측 273개 중 활성 18개뿐) → 현재 목록에 떠있는 '기등록·만료' 캠페인은
+  //  상세를 다시 받아 마감이 미래로 연장됐으면 campaigns.deadline을 UPDATE. 만료분만 재조회라 비용 제한적.
+  const expiredCamps = {};
+  for (const r of (await db.execute(`SELECT id, link, deadline FROM campaigns WHERE platform='아싸뷰' AND deadline != '' AND deadline < '${today}'`)).rows) {
+    const m = String(r.link || '').match(/cp_id=(\d+)/); if (m) expiredCamps[m[1]] = { campId: r.id, dl: r.deadline };
+  }
+  let staged = 0, excluded = 0, dupActive = 0, failed = 0, processed = 0, noAddr = 0, expired = 0, renewed = 0, timedOut = false;
   // 전체목록 reconcile(2026-11-23): 예전 `if(!newOnPage) break`는 '기존분만 있는 페이지'에서 멈춰 깊은 페이지의 미수집분(실측 59%)을
   //  놓쳤음(featured/기존이 앞페이지에 섞임). → '이번 실행에 처음 보는 목록 id'(seen) 기준으로 순회하고, 반복(새 id 0)이면 종료.
   //  doneIds(이미 상세처리=미수집 여부)와 seen(순회 종료판정)을 분리.
@@ -2230,7 +2237,24 @@ async function runAssaview({ db, limit = 400, deadlineTs = 0, dedupe: _dedupe = 
     for (const id of ids) {
       if (!seen.has(id)) { seen.add(id); newListItems++; }
       if (deadlineTs && Date.now() > deadlineTs) { timedOut = true; break; }
-      if (doneIds.has(id)) continue;
+      if (doneIds.has(id)) {
+        // 이미 수집한 cp_id: '만료인데 사이트에 아직 있음'이면 마감 연장됐는지 상세 재조회 → 연장시 campaigns.deadline 갱신
+        const ec = expiredCamps[id];
+        if (ec && renewed < 500) {
+          try {
+            const dres = await fetch(`${AV_BASE}/campaign.php?cp_id=${id}`, { headers: { 'User-Agent': UA, Referer: `${AV_BASE}/campaign_list.php?type=area` } });
+            await sleep(150);
+            if (dres.ok) {
+              const d = avParseDetail(await dres.text());
+              if (d.deadline && d.deadline > ec.dl && d.deadline >= today) {
+                await db.execute({ sql: 'UPDATE campaigns SET deadline=? WHERE id=?', args: [d.deadline, ec.campId] });
+                renewed++; delete expiredCamps[id];
+              }
+            }
+          } catch (e) {}
+        }
+        continue;
+      }
       if (processed >= limit) { timedOut = true; break; }
       processed++;
       doneIds.add(id);
@@ -2270,9 +2294,9 @@ async function runAssaview({ db, limit = 400, deadlineTs = 0, dedupe: _dedupe = 
   await db.execute({
     sql: `INSERT INTO scrape_runs (platform, cursor_from, cursor_to, fetched, staged, excluded, note)
           VALUES ('아싸뷰', 0, 0, ?, ?, ?, ?)`,
-    args: [processed, staged, excluded + dupActive + noAddr + expired, `처리 ${processed} (적재 ${staged}, dup_active ${dupActive}, 마감지남 ${expired}, 주소없음 ${noAddr}, 제외 ${excluded}, 실패 ${failed}${timedOut ? ', 중단' : ''})`],
+    args: [processed, staged, excluded + dupActive + noAddr + expired, `처리 ${processed} (적재 ${staged}, 마감연장갱신 ${renewed}, dup_active ${dupActive}, 마감지남 ${expired}, 주소없음 ${noAddr}, 제외 ${excluded}, 실패 ${failed}${timedOut ? ', 중단' : ''})`],
   });
-  return { platform, newCandidates: processed, processed, staged, excluded, dupActive, noAddr, expired, failed, timedOut };
+  return { platform, newCandidates: processed, processed, staged, renewed, excluded, dupActive, noAddr, expired, failed, timedOut };
 }
 
 // ===== 놀러와 (cometoplay.kr) — PHP SSR 체험단(핫이슈컴퍼니) =====

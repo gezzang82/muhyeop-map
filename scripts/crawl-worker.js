@@ -235,7 +235,7 @@ async function pass() {
   if (!stopping) {
     const av = await runScrape({ db, platform: '아싸뷰', limit: 400, dedupe });
     if ((av.newCandidates || 0) > (av.processed || 0)) more = true;
-    console.log(`  [${ts()}] 수집(아싸뷰): 처리 ${av.processed} · 적재 ${av.staged} · 주소없음 ${av.noAddr} · 마감지남 ${av.expired} · 중복 ${av.dupActive} · 제외 ${av.excluded}`);
+    console.log(`  [${ts()}] 수집(아싸뷰): 처리 ${av.processed} · 적재 ${av.staged} · 마감연장갱신 ${av.renewed || 0} · 주소없음 ${av.noAddr} · 마감지남 ${av.expired} · 중복 ${av.dupActive} · 제외 ${av.excluded}`);
     const ava = await runAutopilot({ db, places: apPlaces });
     remaining = ava.remaining;
     console.log(`  [${ts()}] └ [아싸뷰] AI검증: 자동등록 ${ava.registered} · 검수 ${ava.review} · 스킵 ${ava.skipped} · 남은대기 ${ava.remaining}`);
