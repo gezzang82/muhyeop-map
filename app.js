@@ -10079,11 +10079,17 @@ window.addEventListener('load', async function() {
   updateStatCount();
   renderAll();
   drainPendingPushNav(); // 지도+데이터 준비 완료 → 대기 중이던 푸시 탭 처리(콜드스타트)
+  // SEO 랜딩(/p/:id)의 '지도에서 보기' → /?place=ID 딥링크: 구글 검색으로 들어온 유저를 '그 매장 상세'로 직행시킨다.
+  //  (예전엔 SEO 페이지 CTA가 홈 /으로만 가 매장 컨텍스트를 잃었음 → 할 수 있는 게 없던 문제). openReviewPlace가
+  //  메모리에 없는 매장은 ?id=로 확보하고 focusPlace(초기 GPS 이동 억제 포함)까지 처리. 딥링크 땐 이벤트팝업/앱설치는 억제(매장 상세가 바로 보이게).
+  let _deepPlace = 0;
+  try { _deepPlace = parseInt(new URLSearchParams(location.search).get('place') || '', 10) || 0; } catch (e) {}
+  if (_deepPlace && typeof openReviewPlace === 'function') { try { openReviewPlace(_deepPlace); } catch (e) {} }
   // 신규 가입(?signup=1)이면 유입경로 판정 전까지 메인을 클릭 못 하게 블록 오버레이로 덮는다(로그인→메인 잠깐 노출→유입경로 뜨던 '클릭 가능한 갭' 제거). 배너/앱설치도 판정 뒤로 보류(스택 방지).
   const _signupBoot = new URL(location.href).searchParams.get('signup') === '1';
   if (_signupBoot) {
     showSignupGateBlock();
-  } else {
+  } else if (!_deepPlace) {
     showBannerPopup();
     maybeShowAppInstall(); // 모바일웹이면 앱 설치 팝업(이벤트 팝업 뒤에 노출)
   }

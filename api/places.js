@@ -212,7 +212,7 @@ ${n ? `<h2>모집 중인 협찬</h2><ul>${list}</ul>` : '<p>지금은 모집 중
     const regionLink = region ? `<p><a href="${SEO_BASE}/r/${encodeURIComponent(region)}">${seoEsc(region)} 체험단·협찬 더 보기 →</a></p>` : '';
     const body = `<h1>${seoEsc(p.name)}</h1>
 <p class="muted">${seoEsc(p.address || '')} · ${seoEsc(cat)}</p>
-<a class="cta" href="${SEO_BASE}/">무협맵 지도에서 보기 →</a>
+<a class="cta" href="${SEO_BASE}/?place=${id}">무협맵 지도에서 보기 →</a>
 ${campHtml}${revHtml}
 ${(!camps.length && !revs.length) ? '<p>아직 등록된 협찬·후기가 없어요.</p>' : ''}${regionLink}`;
     // 활성 협찬·후기 둘 다 없는 빈 매장 페이지는 거의 동일한 보일러플레이트라 구글이 '중복'으로 묶음 → 색인 제외
