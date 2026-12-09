@@ -2469,8 +2469,24 @@ async function submitReview() {
       loadReviews(_reviewFormPlaceId);
     }
     if (typeof _reviewAfterSubmit === 'function') { try { _reviewAfterSubmit(); } catch (e) {} }
-    // 후기 등록 완료(만족도 최고 순간) → 앱 평점 요청(1회성·앱만·스누즈). 토스트·폼닫힘 뒤에 뜨도록 지연.
-    setTimeout(function () { try { maybePromptAppRate(); } catch (e) {} }, 1300);
+    // 후기 등록 직후 '이 매장 추천' 유도(단건 등록 전용 — 블로그 배치는 자체 인라인 추천). 후기 썼으니 게이트 없이 바로.
+    //  이미 추천한 매장이면 생략. 추천 유도를 띄웠으면 앱 평점 요청은 이번엔 건너뜀(시트 2개 겹침 방지).
+    const recPid = data.placeId || store.placeId;
+    // 방금 후기를 썼으니 추천 자격 생김 → _recData가 이미 로드돼 있으면 hasReview stale(false) 때문에
+    //  추천 시 게이트로 잘못 빠지지 않게 true로 갱신(없으면 openRecommendSheet가 서버에서 fresh 로드).
+    if (recPid && _recData[recPid]) { _recData[recPid].mine = Object.assign({}, _recData[recPid].mine, { hasReview: true }); }
+    const alreadyRec = !!(recPid && _recData[recPid] && _recData[recPid].mine && _recData[recPid].mine.recommended);
+    if (recPid && !alreadyRec && typeof openRecommendSheet === 'function') {
+      setTimeout(function () {
+        showAlert('방금 다녀온 곳, 추천해볼래요?', '좋았던 점만 콕 골라주면 다른 리뷰어에게 도움이 돼요 👍', {
+          header: '매장 추천', twoButton: true, cancelText: '나중에', confirmText: '👍 추천하기',
+          onConfirm: function () { openRecommendSheet(recPid); }
+        });
+      }, 700);
+    } else {
+      // 후기 등록 완료(만족도 최고 순간) → 앱 평점 요청(1회성·앱만·스누즈). 토스트·폼닫힘 뒤에 뜨도록 지연.
+      setTimeout(function () { try { maybePromptAppRate(); } catch (e) {} }, 1300);
+    }
   } catch (e) { rvSetError('등록 중 오류가 발생했어요.'); btn.disabled = false; }
 }
 
