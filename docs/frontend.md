@@ -146,6 +146,10 @@
 - **PC 팝업/레이아웃(@media hover:hover)**: 추천 시트·게이트는 PC에선 바텀시트가 아니라 **가운데 팝업**(패널·오버레이가 형제라 flex 센터 불가 → 패널 자체 `position:fixed` 중앙+scale, 380px). 집계 패널 박스는 `.pc-card .rc-panel-in`에 **좌우 20px 마진**(카드보다 좁게·매장명과 정렬). ⚠️ **상세 시트 핸드오프(모바일)**: 추천/게이트 열 때 매장상세 시트를 내리고(`_lowerDetailSheetForRec`) 닫으면 복원(`_raiseDetailSheetAfterRec`) — PC는 카드 유지(바깥클릭 핸들러에 `.rc-sheet-overlay/.rc-sheet-panel/.rc-gate-panel` 가드).
 - **지도 핀 👍 배지(`recPinBadge`, Figma 1040-9159)**: `place.recCount>0` 매장의 **개별 핀 우측 상단**에 흰 원+👍(`.map-pin-rec`). **선택(열린) 핀엔 생략**(이미 상세에 추천 노출). 핀 겹칠 때 배지만 떠 보이지 않게 추천 핀 **마커 z-index 60**(핀 전체가 이웃 위로). 클러스터엔 미표시(개별 핀만).
 
+## SEO 랜딩 딥링크 (`?place=`, 2026-12-09)
+- 구글 검색으로 **매장 SEO 페이지(`/p/:id`, 서버렌더 텍스트 랜딩 — [[api-db]] `?seo=place`)** 에 들어온 유저가 '지도에서 보기' CTA를 눌러도 예전엔 홈 `/`로만 가 **매장 컨텍스트를 잃어 할 수 있는 게 없던** 문제.
+- **수정**: SEO CTA를 **`/?place=:id`** 로 변경 + app.js 부팅(`loadInitialData`→`renderAll`→`drainPendingPushNav` 다음)이 `?place=ID`를 읽어 **`openReviewPlace(id)`** 로 그 매장 상세를 즉시 오픈(메모리에 없으면 `?id=`로 확보, `focusPlace`가 초기 GPS 이동 억제). 딥링크일 땐 **이벤트팝업·앱설치 억제**(`_deepPlace`)해 매장 상세가 바로 보이게. 흐름: 구글 "○○ 체험단" 검색 → `/p/:id` 텍스트 → CTA 탭 → **그 매장이 앱에서 열림**(캠페인·후기·추천). `?signup=1`(신규가입 게이트)과 상호배타. [[api-db]] SEO·[[06-decision-log]].
+
 ## 외부 링크 인앱브라우저 (`openExternal`, 2026-11-08)
 - 앱에서 외부 링크(캠페인 상세보기·후기 블로그·제보자 링크 등)는 모두 `openExternal` 한 곳을 지남(네이티브 클릭 인터셉터가 타 도메인 `a[href]` 가로채 호출).
 - **앱-스킴 팝업 문제**: 레뷰(revu.net) 등 일부 캠페인 페이지가 상세보기 시 **자기 앱 딥링크(`revu://`)를 쏴 iOS가 "'레뷰'에서 열겠습니까?" 시스템 팝업**을 띄움. 기존엔 `@capacitor/browser`(=iOS SFSafariViewController)로 열어 이 팝업을 막을 수 없었음(시스템 컴포넌트).
