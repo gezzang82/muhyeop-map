@@ -161,11 +161,12 @@ a{color:var(--link);text-decoration:none}
 .dday{margin-left:auto;font-size:12px;font-weight:800;color:var(--sub);background:#f0f0f3;border-radius:7px;padding:2px 9px;white-space:nowrap}
 .dday.hot{background:#fff1f1;color:var(--red)}
 .camp-txt{font-size:14px;color:var(--ink);line-height:1.5}
-.revs li{display:flex;gap:12px;align-items:center}
+.revs li{display:flex;gap:12px;align-items:flex-start}
 .rv-thumb{width:62px;height:62px;border-radius:12px;object-fit:cover;flex:0 0 62px;background:#f0f0f3}
 .rv-thumb.rv-fb{object-fit:contain;padding:3px;background:#ffeef0}
-.rv-body{display:flex;flex-direction:column;gap:4px;min-width:0}
-.rv-t{font-weight:600;font-size:14.5px;line-height:1.45;color:var(--ink)}
+.rv-body{display:flex;flex-direction:column;gap:3px;min-width:0}
+.rv-t{font-weight:700;font-size:14.5px;line-height:1.4;color:var(--ink)}
+.rv-ex{font-size:12.5px;color:var(--sub);line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:1px 0 2px}
 .rv-meta{font-size:12.5px;color:var(--muted)}
 .rv-meta a{color:var(--red);font-weight:800}
 .more{display:inline-block;margin-top:15px;font-weight:700;font-size:14.5px}
@@ -241,7 +242,7 @@ ${n ? `<h2>모집 중인 협찬</h2><ul>${list}</ul>` : '<p>지금은 모집 중
     const p = (await db.execute({ sql: "SELECT * FROM places WHERE id=? AND COALESCE(hidden,0)=0", args: [id] })).rows[0];
     if (!p) { res.status(404).send(seoNotFound()); return; }
     const camps = (await db.execute({ sql: `SELECT platform,content,deadline FROM campaigns WHERE place_id=? AND COALESCE(hidden,0)=0 AND (deadline='' OR deadline IS NULL OR deadline>=?) ORDER BY (deadline='' OR deadline IS NULL) ASC, deadline ASC LIMIT 20`, args: [id, today] })).rows;
-    const revs = (await db.execute({ sql: `SELECT url,title,author,thumbnail FROM reviews WHERE place_id=? AND COALESCE(hidden,0)=0 ORDER BY id DESC LIMIT 20`, args: [id] })).rows;
+    const revs = (await db.execute({ sql: `SELECT url,title,author,thumbnail,excerpt FROM reviews WHERE place_id=? AND COALESCE(hidden,0)=0 ORDER BY id DESC LIMIT 20`, args: [id] })).rows;
     const cat = p.category || '기타';
     const title = `${p.name} 체험단·협찬·후기 | 무협맵`;
     const desc = `${p.name}(${p.address || ''}) 체험단·협찬 정보와 블로그 후기 ${revs.length}건. ${cat} 협찬을 무협맵 지도에서 확인하세요.`;
@@ -267,7 +268,11 @@ ${n ? `<h2>모집 중인 협찬</h2><ul>${list}</ul>` : '<p>지금은 모집 중
     const CH_FB = '/image/img_seo_char.png';
     const revHtml = revs.length ? `<h2>${seoEsc(p.name)} 블로그 후기 ${revs.length}건</h2><ul class="revs">${revs.map(r => {
       const th = r.thumbnail ? seoEsc(r.thumbnail) : CH_FB;
-      return `<li><img class="rv-thumb" src="${th}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${CH_FB}';this.classList.add('rv-fb')"><div class="rv-body"><span class="rv-t">${seoEsc(r.title || (p.name + ' 방문 후기'))}</span><span class="rv-meta">${r.author ? `${seoEsc(r.author)} · ` : ''}<a href="${seoEsc(r.url)}" rel="nofollow">원문 보기 →</a></span></div></li>`;
+      // 발췌 스니펫(§28 인용·약관 제7조 범위): 짧게만(≤120자) + CSS 2줄 클램프. 원문은 '원문 보기' 링크백 유지. 본문 전체 복제 아님.
+      let ex = r.excerpt ? String(r.excerpt).replace(/\s+/g, ' ').trim() : '';
+      if (ex.length > 120) ex = ex.slice(0, 120) + '…';
+      const exHtml = ex ? `<span class="rv-ex">${seoEsc(ex)}</span>` : '';
+      return `<li><img class="rv-thumb" src="${th}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${CH_FB}';this.classList.add('rv-fb')"><div class="rv-body"><span class="rv-t">${seoEsc(r.title || (p.name + ' 방문 후기'))}</span>${exHtml}<span class="rv-meta">${r.author ? `${seoEsc(r.author)} · ` : ''}<a href="${seoEsc(r.url)}" rel="nofollow">원문 보기 →</a></span></div></li>`;
     }).join('')}</ul>` : '';
     const jo = { '@context': 'https://schema.org', '@type': 'LocalBusiness', name: p.name };
     if (p.address) jo.address = p.address;
