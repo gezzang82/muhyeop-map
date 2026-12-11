@@ -133,9 +133,54 @@ function seoPage({ title, desc, canonical, bodyHtml, jsonld, noindex }) {
 ${noindex ? '<meta name="robots" content="noindex,follow">\n' : ''}<link rel="canonical" href="${seoEsc(canonical)}">
 <meta property="og:title" content="${seoEsc(title)}"><meta property="og:description" content="${seoEsc(desc)}"><meta property="og:type" content="website"><meta property="og:url" content="${seoEsc(canonical)}">
 ${jsonld ? `<script type="application/ld+json">${jsonld.replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')}</script>` : ''}
-<style>body{font-family:-apple-system,'Apple SD Gothic Neo',sans-serif;max-width:720px;margin:0 auto;padding:20px;color:#222;line-height:1.6}h1{font-size:22px}h2{font-size:17px;margin-top:28px}a{color:#1a56db;text-decoration:none}ul{padding-left:0;list-style:none}li{padding:10px 0;border-bottom:1px solid #eee}.tag{display:inline-block;background:#f1f1f4;border-radius:6px;padding:1px 7px;font-size:12px;color:#555;margin-right:4px}.cta{display:inline-block;margin:18px 0;background:#e82a2d;color:#fff;padding:12px 20px;border-radius:10px;font-weight:700}.muted{color:#888;font-size:13px}</style>
-</head><body>${bodyHtml}
-<p class="muted">무협맵은 리뷰노트·디너의여왕·강남맛집·레뷰·미블 등 여러 체험단·협찬 플랫폼 정보를 지도 한곳에 모아 보여주는 서비스입니다. 신청은 각 플랫폼에서 진행됩니다.</p>
+<style>
+:root{--red:#e82a2d;--ink:#1a1a1a;--sub:#6b6b70;--muted:#9a9aa0;--line:#ececef;--bg:#f6f6f8;--card:#fff;--link:#1a56db}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Pretendard',sans-serif;max-width:600px;margin:0 auto;padding:0 16px 56px;color:var(--ink);line-height:1.6;background:var(--bg);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+.top{display:flex;align-items:center;gap:7px;padding:15px 2px;position:sticky;top:0;background:var(--bg);z-index:3}
+.brand{display:inline-flex;align-items:center;gap:6px;font-weight:800;font-size:18px;color:var(--red);letter-spacing:-.02em}
+.brand .dot{width:19px;height:19px;border-radius:50%;background:var(--red);display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:900}
+h1{font-size:25px;line-height:1.28;margin:6px 0 8px;letter-spacing:-.02em;font-weight:800}
+.addr{color:var(--sub);font-size:14px;margin:0 0 10px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.cat{display:inline-block;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px 11px;font-size:12.5px;color:var(--sub);font-weight:600}
+h2{font-size:13px;color:var(--muted);font-weight:800;margin:30px 0 11px;letter-spacing:.02em;text-transform:none}
+ul{padding:0;margin:0;list-style:none;display:flex;flex-direction:column;gap:9px}
+li{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 15px;line-height:1.55;font-size:14.5px}
+a{color:var(--link);text-decoration:none}
+.tag{display:inline-block;background:#fff1f1;color:var(--red);border-radius:7px;padding:2px 8px;font-size:11.5px;font-weight:800;margin-right:6px;vertical-align:1px}
+.muted{color:var(--muted);font-size:13px}
+.cta{display:flex;align-items:center;justify-content:center;gap:7px;margin:4px 0 6px;background:var(--red);color:#fff;padding:16px 20px;border-radius:15px;font-weight:800;font-size:16.5px;box-shadow:0 7px 20px rgba(232,42,45,.26);transition:transform .12s ease,box-shadow .12s ease}
+.cta:active{transform:translateY(1px);box-shadow:0 4px 12px rgba(232,42,45,.22)}
+.cta-note{text-align:center;color:var(--muted);font-size:12.5px;margin:0 0 4px}
+.hook{display:inline-block;background:#fff1f1;color:var(--red);border:1px solid #ffd7d7;border-radius:11px;padding:8px 13px;font-size:13.5px;font-weight:700;margin:2px 0 13px}
+.hook b{font-weight:900}
+.hook.alt{background:#eef3ff;color:#1a56db;border-color:#d6e2ff}
+.camp li{display:flex;flex-direction:column;gap:7px}
+.camp-top{display:flex;align-items:center;gap:8px}
+.dday{margin-left:auto;font-size:12px;font-weight:800;color:var(--sub);background:#f0f0f3;border-radius:7px;padding:2px 9px;white-space:nowrap}
+.dday.hot{background:#fff1f1;color:var(--red)}
+.camp-txt{font-size:14px;color:var(--ink);line-height:1.5}
+.revs li{display:flex;gap:12px;align-items:center}
+.rv-thumb{width:62px;height:62px;border-radius:12px;object-fit:cover;flex:0 0 62px;background:#f0f0f3}
+.rv-thumb.rv-fb{object-fit:contain;padding:3px;background:#ffeef0}
+.rv-body{display:flex;flex-direction:column;gap:4px;min-width:0}
+.rv-t{font-weight:600;font-size:14.5px;line-height:1.45;color:var(--ink)}
+.rv-meta{font-size:12.5px;color:var(--muted)}
+.rv-meta a{color:var(--red);font-weight:800}
+.more{display:inline-block;margin-top:15px;font-weight:700;font-size:14.5px}
+.band{margin:34px 0 4px;background:linear-gradient(160deg,#2a1218,#140a0c 72%);border:1px solid #3a2026;border-radius:20px;padding:22px 18px 20px;text-align:center}
+.mascot{width:104px;height:104px;border-radius:50%;margin-bottom:6px;object-fit:contain;box-shadow:0 0 0 1px rgba(255,255,255,.04)}
+.band h3{margin:4px 0 5px;font-size:18px;font-weight:800;letter-spacing:-.01em;color:#fff}
+.band p{margin:0 0 15px;color:#e7cfd3;font-size:13.5px}
+.foot{margin-top:38px;padding-top:20px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px;line-height:1.65}
+.foot a{color:var(--sub);font-weight:700}
+@media (prefers-color-scheme:dark){:root{--ink:#ededf0;--sub:#b4b4ba;--muted:#88888f;--line:#2b2b30;--bg:#141416;--card:#1e1e22;--link:#79a9ff}.cat{background:var(--card)}.tag{background:#3a1618}.hook{background:#3a1618;border-color:#5a2226}.hook.alt{background:#17233f;border-color:#2a3d63}.dday{background:#2b2b30}.rv-thumb{background:#2b2b30}.rv-thumb.rv-fb{background:#3a1618}}
+</style>
+</head><body>
+<header class="top"><a class="brand" href="/"><span class="dot">무</span>무협맵</a></header>
+<main>${bodyHtml}</main>
+<footer class="foot">무협맵은 리뷰노트·디너의여왕·강남맛집·레뷰·미블 등 여러 체험단·협찬 플랫폼 정보를 지도 한곳에 모아 보여주는 서비스입니다. 신청은 각 플랫폼에서 진행됩니다. · <a href="/">무협맵 홈 →</a></footer>
 </body></html>`;
 }
 async function renderSeo(req, res, db) {
@@ -196,16 +241,34 @@ ${n ? `<h2>모집 중인 협찬</h2><ul>${list}</ul>` : '<p>지금은 모집 중
     const p = (await db.execute({ sql: "SELECT * FROM places WHERE id=? AND COALESCE(hidden,0)=0", args: [id] })).rows[0];
     if (!p) { res.status(404).send(seoNotFound()); return; }
     const camps = (await db.execute({ sql: `SELECT platform,content,deadline FROM campaigns WHERE place_id=? AND COALESCE(hidden,0)=0 AND (deadline='' OR deadline IS NULL OR deadline>=?) ORDER BY (deadline='' OR deadline IS NULL) ASC, deadline ASC LIMIT 20`, args: [id, today] })).rows;
-    const revs = (await db.execute({ sql: `SELECT url,title,author FROM reviews WHERE place_id=? AND COALESCE(hidden,0)=0 ORDER BY id DESC LIMIT 20`, args: [id] })).rows;
+    const revs = (await db.execute({ sql: `SELECT url,title,author,thumbnail FROM reviews WHERE place_id=? AND COALESCE(hidden,0)=0 ORDER BY id DESC LIMIT 20`, args: [id] })).rows;
     const cat = p.category || '기타';
     const title = `${p.name} 체험단·협찬·후기 | 무협맵`;
     const desc = `${p.name}(${p.address || ''}) 체험단·협찬 정보와 블로그 후기 ${revs.length}건. ${cat} 협찬을 무협맵 지도에서 확인하세요.`;
     const canonical = `${SEO_BASE}/p/${id}`;
-    const campHtml = camps.length ? `<h2>진행 중인 협찬</h2><ul>${camps.map(c => `<li>${c.platform ? `<span class="tag">${seoEsc(c.platform)}</span>` : ''}${seoEsc(c.content || '체험 제공')}<span class="muted">${c.deadline ? ` ~${seoEsc(c.deadline)}` : ' 상시'}</span></li>`).join('')}</ul>` : '';
+    // 마감 D-day(KST). 상시=라벨 '상시', 3일 이내=hot 강조.
+    const ddayOf = (dl) => {
+      if (!dl) return { label: '상시', hot: false };
+      const d = Math.round((Date.parse(dl + 'T00:00:00+09:00') - Date.parse(today + 'T00:00:00+09:00')) / 86400000);
+      if (d <= 0) return { label: '오늘 마감', hot: true };
+      return { label: `D-${d}`, hot: d <= 3 };
+    };
+    const campHtml = camps.length ? `<h2>진행 중인 협찬 ${camps.length}건</h2><ul class="camp">${camps.map(c => { const dd = ddayOf(c.deadline); return `<li><div class="camp-top">${c.platform ? `<span class="tag">${seoEsc(c.platform)}</span>` : ''}<span class="dday${dd.hot ? ' hot' : ''}">${dd.label}</span></div><div class="camp-txt">${seoEsc(c.content || '체험 제공')}</div></li>`; }).join('')}</ul>` : '';
+    // 상단 후크(모집 건수·최임박 마감 / 없으면 후기 수) — 스크롤 전에 '지금 모집 중' 인지시켜 CTA 전환 유도.
+    const soonDated = camps.filter(c => c.deadline);
+    const hookHtml = camps.length
+      ? `<div class="hook">🔥 지금 체험단 <b>${camps.length}건</b> 모집 중${soonDated.length ? ` · 마감 ${ddayOf(soonDated[0].deadline).label}` : ''}</div>`
+      : (revs.length ? `<div class="hook alt">✍️ 방문 블로그 후기 <b>${revs.length}건</b></div>` : '');
     // 후기 제목을 '읽히는 본문 텍스트'로 노출(키워드=매장·지역·메뉴·'후기'/'체험단'이 블로그 제목에 응집) + 원문은 링크백(nofollow).
     //  예전엔 제목이 outbound nofollow 링크 anchor로만 있어 페이지 콘텐츠로 약했음 → 제목=콘텐츠, 링크는 '원문 보기'로 분리(SEO·공생).
     //  약관 제7조(후기=제목·발췌 요약 노출 이용허락)·개인정보처리방침 범위 내. 본문 전체·후기별 페이지는 만들지 않음(링크백 모델 유지).
-    const revHtml = revs.length ? `<h2>${seoEsc(p.name)} 블로그 후기 ${revs.length}건</h2><ul class="revs">${revs.map(r => `<li>${seoEsc(r.title || (p.name + ' 방문 후기'))}${r.author ? `<span class="muted"> · ${seoEsc(r.author)}</span>` : ''} <a href="${seoEsc(r.url)}" rel="nofollow">원문 보기 →</a></li>`).join('')}</ul>` : '';
+    // 썸네일(네이버 blogthumb.pstatic.net)은 referer 핫링크 차단(muhyeop referer→403) → img에 referrerpolicy="no-referrer"로 referer 안 보내면 200.
+    //  (페이지 전체 no-referrer는 금지 — '원문 보기' 클릭 referer를 무협맵으로 남겨 블로거 유입 크레딧 유지해야 함.) 깨지면 onerror로 캐릭터 폴백.
+    const CH_FB = '/image/img_seo_char.png';
+    const revHtml = revs.length ? `<h2>${seoEsc(p.name)} 블로그 후기 ${revs.length}건</h2><ul class="revs">${revs.map(r => {
+      const th = r.thumbnail ? seoEsc(r.thumbnail) : CH_FB;
+      return `<li><img class="rv-thumb" src="${th}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${CH_FB}';this.classList.add('rv-fb')"><div class="rv-body"><span class="rv-t">${seoEsc(r.title || (p.name + ' 방문 후기'))}</span><span class="rv-meta">${r.author ? `${seoEsc(r.author)} · ` : ''}<a href="${seoEsc(r.url)}" rel="nofollow">원문 보기 →</a></span></div></li>`;
+    }).join('')}</ul>` : '';
     const jo = { '@context': 'https://schema.org', '@type': 'LocalBusiness', name: p.name };
     if (p.address) jo.address = p.address;
     // ⚠️ Review 구조화 데이터 제거(2026-11-26): 무협맵 후기는 별점(평점)이 없어, schema Review를
@@ -214,12 +277,21 @@ ${n ? `<h2>모집 중인 협찬</h2><ul>${list}</ul>` : '<p>지금은 모집 중
     // 지역 페이지로 내부 링크(SEO): 매장→소속 시군구 랜딩. 고아(orphan)였던 /r/ 페이지에 내부링크를 꽂아
     //  구글 발견·색인·권위 전달을 높인다(매장 수만 페이지가 지역 페이지를 가리킴).
     const region = sigunguOf(p.address);
-    const regionLink = region ? `<p><a href="${SEO_BASE}/r/${encodeURIComponent(region)}">${seoEsc(region)} 체험단·협찬 더 보기 →</a></p>` : '';
+    const regionLink = region ? `<a class="more" href="${SEO_BASE}/r/${encodeURIComponent(region)}">${seoEsc(region)} 체험단·협찬 더 보기 →</a>` : '';
     const body = `<h1>${seoEsc(p.name)}</h1>
-<p class="muted">${seoEsc(p.address || '')} · ${seoEsc(cat)}</p>
-<a class="cta" href="${SEO_BASE}/?place=${id}">무협맵 지도에서 보기 →</a>
+${hookHtml}
+<p class="addr">📍 ${seoEsc(p.address || '')}${cat ? ` <span class="cat">${seoEsc(cat)}</span>` : ''}</p>
+<a class="cta" href="${SEO_BASE}/?place=${id}">🗺️ 지도에서 이 매장 체험단 보기</a>
+<p class="cta-note">설치 없이 바로 · 내 주변 무료 체험단도 한눈에</p>
 ${campHtml}${revHtml}
-${(!camps.length && !revs.length) ? '<p>아직 등록된 협찬·후기가 없어요.</p>' : ''}${regionLink}`;
+${(!camps.length && !revs.length) ? '<p class="muted">아직 등록된 협찬·후기가 없어요.</p>' : ''}
+${regionLink}
+<div class="band">
+<img class="mascot" src="/image/img_seo_char.png" alt="무협맵 캐릭터" width="84" height="84" loading="lazy">
+<h3>내 주변 무료 체험단, 지도로 찾기</h3>
+<p>전국 체험단·협찬을 지도 한 곳에서 — 무협맵</p>
+<a class="cta" href="${SEO_BASE}/">🗺️ 지도에서 체험단 찾기</a>
+</div>`;
     // 활성 협찬·후기 둘 다 없는 빈 매장 페이지는 거의 동일한 보일러플레이트라 구글이 '중복'으로 묶음 → 색인 제외
     //  (noindex,follow). 삭제가 아니라 색인만 빼는 거라 URL 유지 + 나중에 협찬/후기 생기면 자동 재색인.
     const thin = !camps.length && !revs.length;
