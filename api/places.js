@@ -147,12 +147,14 @@ async function renderSeo(req, res, db) {
   if (type === 'sitemap') {
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=172800');
-    const rows = (await db.execute({ sql: `SELECT p.id, p.address FROM places p WHERE COALESCE(p.hidden,0)=0 AND ((${activeSub}) OR (${reviewSub}))`, args: [today] })).rows;
+    // 매장별 최신 후기 등록일(rev_last)을 lastmod로 → 새 후기 올라오면 구글이 그 매장 페이지를 더 빨리 재크롤.
+    //  후기 없는(활성 협찬만) 매장은 lastmod 생략(구글 크롤 휴리스틱에 맡김). idx_reviews_place_id(place_id,hidden,id)로 매장당 소량 스캔.
+    const rows = (await db.execute({ sql: `SELECT p.id, p.address, (SELECT MAX(r.created_at) FROM reviews r WHERE r.place_id=p.id AND COALESCE(r.hidden,0)=0) AS rev_last FROM places p WHERE COALESCE(p.hidden,0)=0 AND ((${activeSub}) OR (${reviewSub}))`, args: [today] })).rows;
     const regions = new Set();
     for (const r of rows) { const sg = sigunguOf(r.address); if (sg) regions.add(sg); }
     const urls = ['/', '/privacy.html', '/terms.html'].map(u => `<url><loc>${SEO_BASE}${u}</loc></url>`)
       .concat([...regions].map(rg => `<url><loc>${SEO_BASE}/r/${encodeURIComponent(rg)}</loc><changefreq>daily</changefreq></url>`))
-      .concat(rows.map(r => `<url><loc>${SEO_BASE}/p/${r.id}</loc></url>`));
+      .concat(rows.map(r => `<url><loc>${SEO_BASE}/p/${r.id}</loc>${r.rev_last ? `<lastmod>${String(r.rev_last).slice(0, 10)}</lastmod>` : ''}</url>`));
     res.status(200).send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>`);
     return;
   }
@@ -200,7 +202,10 @@ ${n ? `<h2>모집 중인 협찬</h2><ul>${list}</ul>` : '<p>지금은 모집 중
     const desc = `${p.name}(${p.address || ''}) 체험단·협찬 정보와 블로그 후기 ${revs.length}건. ${cat} 협찬을 무협맵 지도에서 확인하세요.`;
     const canonical = `${SEO_BASE}/p/${id}`;
     const campHtml = camps.length ? `<h2>진행 중인 협찬</h2><ul>${camps.map(c => `<li>${c.platform ? `<span class="tag">${seoEsc(c.platform)}</span>` : ''}${seoEsc(c.content || '체험 제공')}<span class="muted">${c.deadline ? ` ~${seoEsc(c.deadline)}` : ' 상시'}</span></li>`).join('')}</ul>` : '';
-    const revHtml = revs.length ? `<h2>블로그 후기 ${revs.length}건</h2><ul>${revs.map(r => `<li><a href="${seoEsc(r.url)}" rel="nofollow">${seoEsc(r.title || (p.name + ' 후기'))}</a>${r.author ? `<span class="muted"> · ${seoEsc(r.author)}</span>` : ''}</li>`).join('')}</ul>` : '';
+    // 후기 제목을 '읽히는 본문 텍스트'로 노출(키워드=매장·지역·메뉴·'후기'/'체험단'이 블로그 제목에 응집) + 원문은 링크백(nofollow).
+    //  예전엔 제목이 outbound nofollow 링크 anchor로만 있어 페이지 콘텐츠로 약했음 → 제목=콘텐츠, 링크는 '원문 보기'로 분리(SEO·공생).
+    //  약관 제7조(후기=제목·발췌 요약 노출 이용허락)·개인정보처리방침 범위 내. 본문 전체·후기별 페이지는 만들지 않음(링크백 모델 유지).
+    const revHtml = revs.length ? `<h2>${seoEsc(p.name)} 블로그 후기 ${revs.length}건</h2><ul class="revs">${revs.map(r => `<li>${seoEsc(r.title || (p.name + ' 방문 후기'))}${r.author ? `<span class="muted"> · ${seoEsc(r.author)}</span>` : ''} <a href="${seoEsc(r.url)}" rel="nofollow">원문 보기 →</a></li>`).join('')}</ul>` : '';
     const jo = { '@context': 'https://schema.org', '@type': 'LocalBusiness', name: p.name };
     if (p.address) jo.address = p.address;
     // ⚠️ Review 구조화 데이터 제거(2026-11-26): 무협맵 후기는 별점(평점)이 없어, schema Review를
