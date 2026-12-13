@@ -397,7 +397,7 @@ function getPlacePin(place, selected) {
 }
 // 추천 매장 핀 위 '👍 추천' 말풍선 배지(Figma 2477-66222, 그라데이션 애니메이션). recCount>0(지도 ?map=1/?id= 응답)일 때만.
 function recPinBadge(place) {
-  return (place && place.recCount > 0) ? '<span class="map-pin-rec">👍 추천</span>' : '';
+  return (place && place.recCount > 0) ? '<span class="map-pin-rec"><span class="rec-thumb">👍</span>추천</span>' : '';
 }
 
 function setSelectedMarker(placeId) {
@@ -444,10 +444,10 @@ function clearSelectedMarker() {
   const place = places.find(p => p.id === selectedMarkerId);
   if (entry && place) {
     entry.marker.setIcon({
-      content: `<div class="map-pin">${getPlacePin(place, false)}</div>`,
+      content: `<div class="map-pin">${getPlacePin(place, false)}${recPinBadge(place)}</div>`,   // 선택 해제 시 추천 배지도 함께 복원(렌더 경로와 동일)
       anchor: new naver.maps.Point(17, 17)
     });
-    entry.marker.setZIndex(0);
+    entry.marker.setZIndex(place.recCount > 0 ? 60 : 0);   // 추천 핀은 이웃보다 위(렌더 경로와 동일)
   }
   selectedMarkerId = null;
 }

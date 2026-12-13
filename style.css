@@ -1516,31 +1516,23 @@ body.pc-reportissue-mode #reportOverlay .btn-next {
   transition: filter 0.15s;
 }
 /* 추천 매장 핀 위 '👍 추천' 말풍선 배지(Figma 2477-66222). 핀 상단 중앙에 떠서 아래 꼬리로 핀을 가리킴.
-   말풍선 모양은 SVG 마스크로 유지하고, 그 안을 흐르는 그라데이션(파랑→보라)으로 채워 살짝 움직이는 효과. */
+   말풍선 모양은 SVG 마스크(둥근 pill + 아래 꼬리). 고정폭이라 좌우 대칭, flex로 body(꼬리 제외)에 세로 중앙. 배경 #333. */
 .map-pin-rec {
   position: absolute; left: 50%; bottom: 100%;
-  transform: translateX(-50%); margin-bottom: -5px;   /* 꼬리가 핀 상단에 살짝 겹침 */
+  transform: translateX(-50%); margin-bottom: 2px;   /* 핀 아이콘과 간격 2px */
   width: 48px; height: 29px; box-sizing: border-box;
-  color: #fff; text-align: center; white-space: nowrap;
-  font-weight: 600; font-size: 12px; line-height: 24px;   /* body(24px)에 세로 중앙 */
-  /* 말풍선 모양 마스크(둥근 pill + 아래 꼬리) */
+  display: flex; align-items: center; justify-content: center;
+  padding-bottom: 9px;   /* 꼬리+이모지 baseline 보정: 내용을 body 중앙보다 2px 위로(세로 광학 중앙) */
+  color: #fff; white-space: nowrap;
+  font-weight: 600; font-size: 13px; line-height: 1;   /* '추천' 텍스트 */
   -webkit-mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='29' viewBox='0 0 48 29'><path d='M42 0C45.3137 0 48 2.68629 48 6V18C48 21.3137 45.3137 24 42 24H27.4639L24.8662 28.5C24.4813 29.1667 23.5187 29.1667 23.1338 28.5L20.5361 24H6C2.68629 24 0 21.3137 0 18V6C0 2.68629 2.68629 0 6 0H42Z' fill='black'/></svg>") center / 48px 29px no-repeat;
   mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='29' viewBox='0 0 48 29'><path d='M42 0C45.3137 0 48 2.68629 48 6V18C48 21.3137 45.3137 24 42 24H27.4639L24.8662 28.5C24.4813 29.1667 23.5187 29.1667 23.1338 28.5L20.5361 24H6C2.68629 24 0 21.3137 0 18V6C0 2.68629 2.68629 0 6 0H42Z' fill='black'/></svg>") center / 48px 29px no-repeat;
-  /* 흐르는 그라데이션 */
-  background-image: linear-gradient(120deg, #1A46E5 0%, #8D1AE4 50%, #1A46E5 100%);
-  background-size: 200% 200%;
-  animation: recBubbleFlow 3s ease-in-out infinite;
+  background-color: #333;
   filter: drop-shadow(0 2px 2px rgba(0,0,0,0.08));
   pointer-events: none; z-index: 3;
 }
-@keyframes recBubbleFlow {
-  0%   { background-position: 0% 50%; }
-  50%  { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .map-pin-rec { animation: none; background-position: 0% 50%; }
-}
+/* 엄지는 텍스트보다 1px 작게 + 사이 간격 3px */
+.map-pin-rec .rec-thumb { font-size: 11px; line-height: 1; margin-right: 3px; }
 /* PC 리스트 항목 호버 시 해당 핀 강조(살짝 확대 + 진한 그림자) — JS가 .map-pin--hover 토글 */
 .map-pin--hover { transform: scale(1.22); z-index: 2; }
 .map-pin--hover .map-pin-svg { filter: drop-shadow(0 4px 9px rgba(0,0,0,0.45)); }
