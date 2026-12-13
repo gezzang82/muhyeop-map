@@ -395,9 +395,9 @@ function getPlacePin(place, selected) {
   if (selected) return active ? getCategoryPinSelected(place.category, fs) : getGrayPinSelected(place.category, fs);
   return active ? getCategoryPin(place.category, fs) : getGrayPin(place.category, fs);
 }
-// 추천 매장 핀 우측 상단 👍 배지(Figma 1040-9159). recCount>0(지도 ?map=1/?id= 응답)일 때만.
+// 추천 매장 핀 위 '👍 추천' 말풍선 배지(Figma 2477-66222, 그라데이션 애니메이션). recCount>0(지도 ?map=1/?id= 응답)일 때만.
 function recPinBadge(place) {
-  return (place && place.recCount > 0) ? '<span class="map-pin-rec">👍</span>' : '';
+  return (place && place.recCount > 0) ? '<span class="map-pin-rec">👍 추천</span>' : '';
 }
 
 function setSelectedMarker(placeId) {
