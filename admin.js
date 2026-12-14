@@ -842,8 +842,41 @@ function renderAppStore(d) {
     <div class="as-reviews">${reviews}</div>`;
 }
 
+// Google Play 평점·리뷰. ★/개수=스토어 페이지 스크래핑(best-effort), 리뷰=Play Developer API(최근 7일, SA 권한 필요).
+function renderPlayStore(d) {
+  const el = document.getElementById('playStoreStats');
+  if (!el) return;
+  if (!d) { el.innerHTML = '<div class="empty-msg">Google Play 정보를 불러오지 못했어요.</div>'; return; }
+  const stars = (r) => { r = Math.round(Number(r) || 0); return '★'.repeat(Math.max(0, Math.min(5, r))) + '☆'.repeat(Math.max(0, 5 - r)); };
+  const rateStr = d.reviewAvg != null ? (Number(d.reviewAvg) || 0).toFixed(1) : '-';
+  const countStr = d.reviewCount != null ? '최근 ' + Number(d.reviewCount).toLocaleString() + '건' : '-';
+  let reviews;
+  if (d.needsApiEnable) {
+    reviews = '<div class="empty-msg">⚠️ GCP 프로젝트에서 <b>Google Play Android Developer API</b>를 활성화해야 해요. 그 뒤 Play Console에서 서비스계정에 리뷰 조회 권한 부여.</div>';
+  } else if (d.needsPlayAuth) {
+    reviews = '<div class="empty-msg">리뷰 본문은 <b>GOOGLE_PLAY_SA_JSON</b>(서비스계정 키) 연동 + Play Console 리뷰 권한 시 표시돼요(최근 7일).</div>';
+  } else if (d._reviewError) {
+    reviews = '<div class="empty-msg">리뷰 조회 오류: ' + escHtml(d._reviewError) + '</div>';
+  } else {
+    reviews = (d.reviews || []).map(rv => `
+    <div class="as-review">
+      <div class="as-review-head"><span class="as-stars">${stars(rv.rating)}</span> <span class="as-author">${escHtml(rv.author)}</span>${rv.date ? ' <span class="as-author">· ' + escHtml(rv.date) + '</span>' : ''}${rv.version ? ' <span class="as-author">· v' + escHtml(rv.version) + '</span>' : ''}</div>
+      <div class="as-review-body">${escHtml(rv.content)}</div>
+      ${rv.reply ? '<div class="as-review-body" style="margin-top:6px;color:#6b6b78;background:#f0f0f4;border-radius:8px;padding:7px 9px">↳ 개발자 답글: ' + escHtml(rv.reply) + '</div>' : ''}
+    </div>`).join('') || '<div class="empty-msg">최근 7일 신규 리뷰가 없어요.</div>';
+  }
+  el.innerHTML = `
+    <div class="as-summary">
+      <span class="as-rating">★ ${rateStr}</span>
+      <span class="as-count">최근 리뷰 평균 · ${countStr}</span>
+      <span class="as-ver" style="color:#8a8a99">전체 평점은 Play Console</span>
+    </div>
+    <div class="as-reviews">${reviews}</div>`;
+}
+
 function renderDashboard() {
   fetch('/api/places?appstore=1').then(r => r.json()).then(renderAppStore).catch(() => renderAppStore(null));
+  fetch('/api/places?playstore=1').then(r => r.json()).then(renderPlayStore).catch(() => renderPlayStore(null));
   // 통계는 서버 집계(?stats=1)로 즉시 렌더 — 캠페인 전량(수만 건)을 클라에서 세지 않아 대시보드가 바로 뜸.
   const setN = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = (Number(v) || 0).toLocaleString(); };
   fetch('/api/campaigns?stats=1').then(r => r.json()).then(st => {

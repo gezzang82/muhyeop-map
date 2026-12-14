@@ -5000,6 +5000,21 @@ body.pc-community-mode .sc-cmt-bar { display: none !important; }
 .od-star svg { width: 17px; height: 17px; display: block; }
 .od-star.on { color: #F5A623; }
 
+/* 스토어 리뷰 본문 리스트(운영자 대시보드 앱 섹션) */
+.od-srev-list { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; max-height: 420px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.od-srev { border: 1px solid #ECECF1; border-radius: 12px; padding: 11px 12px; background: #FAFAFC; }
+.od-srev-top { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 12px; color: #8B8B96; }
+.od-srev-badge { font-size: 10.5px; font-weight: 800; padding: 2px 6px; border-radius: 5px; color: #fff; letter-spacing: -0.02em; }
+.od-srev-badge.play { background: #1D9E75; }
+.od-srev-badge.ios { background: #0A84FF; }
+.od-srev-stars { color: #F5A623; letter-spacing: 1px; }
+.od-srev-author { font-weight: 600; color: #5A5A66; }
+.od-srev-date { margin-left: auto; color: #A6A6B0; }
+.od-srev-title { display: block; margin-top: 7px; font-size: 13.5px; color: #1A1A2E; }
+.od-srev-body { margin-top: 6px; font-size: 13px; line-height: 1.5; color: #33333E; white-space: pre-wrap; word-break: break-word; }
+.od-srev-reply { margin-top: 7px; font-size: 12px; line-height: 1.45; color: #6B6B78; background: #F0F0F4; border-radius: 8px; padding: 7px 9px; }
+.od-srev-empty { margin-top: 12px; font-size: 13px; color: #8B8B96; }
+
 /* 이벤트 후기 랭킹 */
 .od-rank-range { display: flex; align-items: center; gap: 8px; }
 .od-date { flex: 1; min-width: 0; border: 1px solid #E7E7EC; border-radius: 10px; padding: 10px 10px; font-size: 13px; font-family: inherit; color: #1A1A2E; background: #fff; outline: none; }

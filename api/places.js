@@ -684,6 +684,60 @@ module.exports = async function handler(req, res) {
     }
   }
 
+  // ===== Google Play 평점·리뷰 (어드민/운영자 대시보드) =====
+  // Play는 iTunes 같은 공개 집계 API가 없고 스토어 페이지는 평점을 난독화 블롭에 넣어 안정적 스크래핑 불가 →
+  //   전체 평점/개수는 API로 못 가져옴(Play Console에서 확인). 대신 Reviews API로 받은 '최근 리뷰들의 평균 ★'을 표시.
+  // 리뷰 본문 = Play Developer Reviews API(androidpublisher.reviews.list). GOOGLE_PLAY_SA_JSON(서비스계정 JSON 한 줄) 필요.
+  //   ⚠️ 구글 제한: 최근 ~7일 신규 리뷰만 반환. 선행조건: ①GCP 프로젝트에 'Android Developer API' 활성화
+  //   ②Play Console에서 그 SA에 리뷰 조회 권한 부여. 미충족 시 needsPlayAuth/needsApiEnable 플래그로 안내.
+  if (req.query.playstore !== undefined) {
+    if (!requireAdminOrOperator(req, res)) return;
+    const PKG = 'com.muhyeop.app';
+    const out = { reviews: [], reviewAvg: null, reviewCount: 0, needsPlayAuth: false, needsApiEnable: false };
+    try {
+      const saRaw = process.env.GOOGLE_PLAY_SA_JSON;
+      if (!saRaw) { out.needsPlayAuth = true; return res.status(200).json(out); }
+      const sa = JSON.parse(saRaw);
+      const crypto = require('crypto');
+      const b64url = (b) => Buffer.from(b).toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+      const now = Math.floor(Date.now() / 1000);
+      const jh = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+      const jp = b64url(JSON.stringify({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/androidpublisher', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 }));
+      const jsig = b64url(crypto.sign('RSA-SHA256', Buffer.from(jh + '.' + jp), sa.private_key));
+      const tk = await (await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: jh + '.' + jp + '.' + jsig }) })).json();
+      if (!tk.access_token) { out.needsPlayAuth = true; out._authError = tk.error_description || tk.error || 'OAuth 토큰 실패'; return res.status(200).json(out); }
+      const rr = await fetch(`https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PKG}/reviews?maxResults=25&translationLanguage=ko`, { headers: { Authorization: 'Bearer ' + tk.access_token } });
+      const rj = await rr.json().catch(() => ({}));
+      if (!rr.ok) {
+        const msg = (rj.error && rj.error.message) || ('HTTP ' + rr.status);
+        if (/has not been used|is disabled|SERVICE_DISABLED|accessNotConfigured/i.test(msg)) out.needsApiEnable = true;
+        out._reviewError = msg;
+        return res.status(200).json(out);
+      }
+      out.reviews = (rj.reviews || []).map((rv) => {
+        const uc = (rv.comments || []).map((c) => c.userComment).find(Boolean) || {};
+        const dc = (rv.comments || []).map((c) => c.developerComment).find(Boolean) || null;
+        const secs = uc.lastModified && uc.lastModified.seconds;
+        return {
+          rating: Number(uc.starRating || 0),
+          title: '',
+          author: rv.authorName || '익명',
+          content: (uc.text || '').replace(/\s+/g, ' ').trim(),
+          version: uc.appVersionName || '',
+          date: secs ? new Date(Number(secs) * 1000).toISOString().slice(0, 10) : '',
+          reply: dc ? (dc.text || '') : '',
+        };
+      }).filter((r) => r.content || r.rating);
+      const rated = out.reviews.filter((r) => r.rating > 0);
+      out.reviewCount = out.reviews.length;
+      out.reviewAvg = rated.length ? Math.round((rated.reduce((s, r) => s + r.rating, 0) / rated.length) * 10) / 10 : null;
+      return res.status(200).json(out);
+    } catch (e) {
+      out._error = String((e && e.message) || e);
+      return res.status(200).json(out);
+    }
+  }
+
   // 커뮤니티 '새글' 점 표시용: GET ?community=latest → 최신 유저글(후기·서이추) 작성시각(epoch ms, 0=글 없음).
   //  클라가 localStorage '마지막 본 시각'과 비교해 GNB/PC 커뮤니티 아이콘 점 토글. (reviews 라우팅 밖 — 독립 분기)
   if (req.method === 'GET' && req.query.community === 'latest') {

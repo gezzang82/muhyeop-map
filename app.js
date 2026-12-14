@@ -5519,7 +5519,7 @@ async function loadOperatorDash(silent) {
   const content = document.getElementById('odContent');
   if (content && !silent) content.innerHTML = '<div class="od-loading">' + cmCenterSpinner() + '</div>';
   const j = (u) => fetch(u, { cache: 'no-store', credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).catch(() => null);
-  const [visit, camp, click, members, pushOpen, pushCount, withdraw, segs, appstore, rank] = await Promise.all([
+  const [visit, camp, click, members, pushOpen, pushCount, withdraw, segs, appstore, playstore, rank] = await Promise.all([
     j('/api/places?visit=stats&period=' + _odVisitPeriod),
     j('/api/campaigns?stats=1'),
     j('/api/campaigns?clickstats=1'),
@@ -5529,10 +5529,11 @@ async function loadOperatorDash(silent) {
     j('/api/users?withdrawals=stats'),
     j('/api/users?segments=1'),
     j('/api/places?appstore=1'),
+    j('/api/places?playstore=1'),
     j('/api/users?leaderboard=reviews&month=' + _odRankMonth),
   ]);
   if (seq !== _odLoadSeq) return;
-  _odData = { visit: visit || {}, camp: camp || {}, click: click || {}, members: members || {}, pushOpen: pushOpen || {}, pushCount: pushCount || {}, withdraw: withdraw || {}, segs: segs || {}, appstore: appstore || {}, rank: Array.isArray(rank) ? rank : [] };
+  _odData = { visit: visit || {}, camp: camp || {}, click: click || {}, members: members || {}, pushOpen: pushOpen || {}, pushCount: pushCount || {}, withdraw: withdraw || {}, segs: segs || {}, appstore: appstore || {}, playstore: playstore || {}, rank: Array.isArray(rank) ? rank : [] };
   renderOperatorDash();
 }
 
@@ -5935,13 +5936,38 @@ function odRenderApp(d) {
     + '<div class="od-card od-half">' + odCardHead('android', '#1D9E75', 'Android 순 설치', '', '')
     + '<b class="od-big od-big-lg">' + (play.total != null ? odNum(play.total) : '—') + '</b><p class="od-card-foot">' + (play.active != null ? '활성기기 ' + odNum(play.active) + ' · ' : '') + (play.asOf || '준비중') + '</p></div>'
     + '</div>';
-  const rating = Number(as.rating || 0);
+  const ps = d.playstore || {};
   const starSvg = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>';
-  const stars = [1, 2, 3, 4, 5].map(i => '<span class="od-star' + (i <= Math.round(rating) ? ' on' : '') + '">' + starSvg + '</span>').join('');  // 평점 별점은 색 토글되는 작은 플랫 별(3D 아이콘 아님)
+  const starsFor = (r) => [1, 2, 3, 4, 5].map(i => '<span class="od-star' + (i <= Math.round(Number(r) || 0) ? ' on' : '') + '">' + starSvg + '</span>').join('');  // 평점 별점은 색 토글되는 작은 플랫 별(3D 아이콘 아님)
+  const rating = Number(as.rating || 0);
   const ratingCard = '<div class="od-card">'
-    + odCardHead('star', '#F5A623', '앱스토어 평점·리뷰', 'iOS App Store', '')
-    + '<div class="od-rating"><b class="od-rating-num">' + (rating ? rating.toFixed(1) : '—') + '</b><span class="od-rating-of">/ 5</span><span class="od-stars">' + stars + '</span></div>'
+    + odCardHead('star', '#F5A623', '앱스토어 평점', 'iOS App Store', '')
+    + '<div class="od-rating"><b class="od-rating-num">' + (rating ? rating.toFixed(1) : '—') + '</b><span class="od-rating-of">/ 5</span><span class="od-stars">' + starsFor(rating) + '</span></div>'
     + '<p class="od-card-foot">리뷰 ' + odNum(as.ratingCount) + '개' + (as.version ? ' · v' + rvEsc(as.version) : '') + '</p></div>';
+  const pRating = Number(ps.reviewAvg || 0);
+  const pFoot = ps.needsApiEnable ? 'Android Developer API 활성화 필요'
+    : ps.needsPlayAuth ? 'SA 키 연동 시 표시'
+    : (ps.reviewCount ? '최근 ' + odNum(ps.reviewCount) + '건 평균' : '최근 리뷰 없음');
+  const playRatingCard = '<div class="od-card">'
+    + odCardHead('android', '#1D9E75', '스토어 평점', 'Google Play(최근)', '')
+    + '<div class="od-rating"><b class="od-rating-num">' + (pRating ? pRating.toFixed(1) : '—') + '</b><span class="od-rating-of">/ 5</span><span class="od-stars">' + starsFor(pRating) + '</span></div>'
+    + '<p class="od-card-foot">' + pFoot + '</p></div>';
+  const ratingRow = '<div class="od-halfrow">' + ratingCard.replace('od-card"', 'od-card od-half"') + playRatingCard.replace('od-card"', 'od-card od-half"') + '</div>';
+  // 최근 스토어 리뷰(본문) — Play(최근 7일) + iOS, 최신순 best-effort
+  const allRevs = [].concat((ps.reviews || []).map(r => Object.assign({ store: 'Play' }, r)))
+    .concat((as.reviews || []).map(r => Object.assign({ store: 'iOS' }, r)));
+  const revRow = (r) => '<div class="od-srev"><div class="od-srev-top"><span class="od-srev-badge ' + (r.store === 'Play' ? 'play' : 'ios') + '">' + r.store + '</span>'
+    + '<span class="od-srev-stars">' + '★'.repeat(Math.max(0, Math.min(5, Math.round(Number(r.rating) || 0)))) + '</span>'
+    + '<span class="od-srev-author">' + rvEsc(r.author || '익명') + '</span>' + (r.date ? '<span class="od-srev-date">' + rvEsc(r.date) + '</span>' : '') + '</div>'
+    + (r.title ? '<b class="od-srev-title">' + rvEsc(r.title) + '</b>' : '')
+    + '<p class="od-srev-body">' + rvEsc(r.content || '') + '</p>'
+    + (r.reply ? '<p class="od-srev-reply">↳ 개발자 답글: ' + rvEsc(r.reply) + '</p>' : '') + '</div>';
+  const pNote = ps.needsApiEnable ? 'Play 리뷰는 GCP에서 Android Developer API 활성화 후 표시돼요.'
+    : ps.needsPlayAuth ? 'Play 리뷰는 서비스계정 키 연동 시 표시돼요.'
+    : '아직 리뷰가 없어요.';
+  const revBody = allRevs.length ? allRevs.slice(0, 10).map(revRow).join('')
+    : '<p class="od-srev-empty">' + pNote + '</p>';
+  const reviewsCard = '<div class="od-card"><div class="od-srev-wrap">' + odCardHead('star', '#F5A623', '최근 스토어 리뷰', 'Google Play(최근 7일) · iOS', '') + '<div class="od-srev-list">' + revBody + '</div></div></div>';
   const it = v.appInstallTotal || {}, id = v.appInstallToday || {};
   const installConv = odPct(it.install, it.show), installConvToday = odPct(id.install, id.show);
   const installCard = '<div class="od-card">'
@@ -5949,7 +5975,7 @@ function odRenderApp(d) {
     + '<div class="od-trio od-trio-tight"><div class="od-trio-i"><b class="od-big">' + odNum(it.show) + '</b><span>노출 · 오늘 ' + odNum(id.show) + '</span></div>'
     + '<div class="od-trio-i"><b class="od-big">' + odNum(it.install) + '</b><span>설치 유도 · 오늘 ' + odNum(id.install) + '</span></div>'
     + '<div class="od-trio-i"><b class="od-big od-green">' + installConv + '%</b><span>전환율 · 오늘 ' + installConvToday + '%</span></div></div></div>';
-  return odSecHead('phone', '앱', '다운로드 · 평점 · 설치 유도') + half + ratingCard + installCard;
+  return odSecHead('phone', '앱', '다운로드 · 평점 · 리뷰 · 설치 유도') + half + ratingRow + reviewsCard + installCard;
 }
 
 // ⑧ 회원

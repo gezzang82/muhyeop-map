@@ -183,13 +183,15 @@ async function runAutopilot({ db, dry = false, deadlineTs = 0, places: _places =
   // 매장 목록(중복확인용). crawl-worker가 패스당 1번 읽어 넘겨주면 재사용(autopilot 호출마다 2만행 재읽기 방지).
   // 넘겨받은 배열엔 이 실행에서 새로 만든 매장을 push해 같은 패스 내 뒤 호출도 최신으로 봄.
   const places = _places || (await db.execute('SELECT id, name, lat, lng FROM places')).rows;
-  // 자동등록을 막는(=검수로 보내는) '차단성' 경고만 남김. 요일·카테고리 불확실은 차단 안 함:
+  // 자동등록을 막는(=검수로 보내는) '차단성' 경고만 남김. 요일·시간·카테고리 불확실은 차단 안 함:
   //  - 요일 불확실 → 요일 비워서 등록(공개화면 요일 미노출)
+  //  - 시간 불확실(가능시간확인) → 운영시간 비워서 등록(공개화면 시간 미노출) — 요일과 동일 성격
   //  - 카테고리 불확실 → 신규매장은 AI가 카테고리 판단, 기존매장은 기존 값 유지
   // (채널 없음은 아래 별도 처리, 실제 등록 불가라 검수)
   const dayFlagRe = /가능요일확인|요일·공휴일 재확인\([^)]*\)|요일·공휴일 재확인/g;
+  const timeFlagRe = /가능시간확인/g;
   const catFlagRe = /카테고리확인(?:\([^)]*\))?/g;
-  const residualFlags = (f) => String(f || '').replace(dayFlagRe, '').replace(catFlagRe, '').replace(/\s+/g, ' ').trim();
+  const residualFlags = (f) => String(f || '').replace(dayFlagRe, '').replace(timeFlagRe, '').replace(catFlagRe, '').replace(/\s+/g, ' ').trim();
 
   let registered = 0, review = 0, skipped = 0, aiCalls = 0, processed = 0, timedOut = false;
   const decisions = [];
@@ -219,6 +221,8 @@ async function runAutopilot({ db, dry = false, deadlineTs = 0, places: _places =
     }
     // 요일이 불확실하면(=요일 관련 플래그 존재) 요일을 비워서 등록(공개화면 요일 미노출).
     if (/가능요일확인|요일·공휴일 재확인/.test(String(r.flags || ''))) r.days = '';
+    // 운영시간이 불확실하면(가능시간확인) 시간을 비워서 등록(공개화면 시간 미노출) — 요일과 동일.
+    if (/가능시간확인/.test(String(r.flags || ''))) r.hours = '';
 
     const status = r.dedupe_status;
     // 🟢 기존매장 추가/갱신: 매장 있으니 좌표·AI 불필요, 규칙만으로 자동등록
