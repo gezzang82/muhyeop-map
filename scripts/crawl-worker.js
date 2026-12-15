@@ -249,6 +249,15 @@ async function pass() {
     remaining = cpa.remaining;
     console.log(`  [${ts()}] └ [놀러와] AI검증: 자동등록 ${cpa.registered} · 검수 ${cpa.review} · 스킵 ${cpa.skipped} · 남은대기 ${cpa.remaining}`);
   }
+  // 피클리 (picklykorea.kr 무인증 공개 JSON API. 허락 기반. 전체 활성 ≈45건 한 번에, naver_blog만·배송형/샤오홍슈 제외. 좌표 내장)
+  if (!stopping) {
+    const pk = await runScrape({ db, platform: '피클리', limit: 100, dedupe });
+    if ((pk.newCandidates || 0) > (pk.processed || 0)) more = true;
+    console.log(`  [${ts()}] 수집(피클리): 활성 ${pk.active} · 처리 ${pk.processed} · 적재 ${pk.staged} · 마감갱신 ${pk.renewed} · 주소없음 ${pk.noAddr} · 중복 ${pk.dupActive} · 제외 ${pk.excluded}`);
+    const pka = await runAutopilot({ db, places: apPlaces });
+    remaining = pka.remaining;
+    console.log(`  [${ts()}] └ [피클리] AI검증: 자동등록 ${pka.registered} · 검수 ${pka.review} · 스킵 ${pka.skipped} · 남은대기 ${pka.remaining}`);
+  }
   // ⚠️ 판정큐 드레인(2026-11-25): runAutopilot는 1회당 MAX_PER_RUN(300)만 처리 → 강남맛집처럼
   //  한 번에 대량 적재되면 플랫폼별 1회 판정으로는 다 못 비워 백로그가 패스를 넘어 누적되던 문제.
   //  패스 끝에서 remaining이 0이 될 때까지(또는 더 처리할 게 없을 때까지) 반복해 큐를 비우고 끝낸다.

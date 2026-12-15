@@ -757,6 +757,7 @@ async function runScrape({ db, platform, mode, limit, region, deadlineTs, dedupe
   if (platform === 'mrblog' || platform === '미블') return runMrblog({ db, limit, deadlineTs, dedupe });
   if (platform === 'assaview' || platform === '아싸뷰') return runAssaview({ db, limit, deadlineTs, dedupe });
   if (platform === 'cometoplay' || platform === '놀러와') return runCometoplay({ db, limit, deadlineTs, dedupe });
+  if (platform === 'pickly' || platform === '피클리') return runPickly({ db, limit, deadlineTs, dedupe });
   return runDinnerqueen({ db, mode, limit, region, deadlineTs, dedupe });
 }
 
@@ -2895,6 +2896,120 @@ async function runPopomon({ db, limit = 400, deadlineTs = 0, dedupe: _dedupe = n
   return { platform, active: active.length, campCount, newCandidates: needStage.length, processed: targets.length, staged: c.staged, renewed: c.renewed, current: c.current, dupActive: c.dupActive, noAddr: c.noAddr, excluded: c.excluded, failed: c.failed };
 }
 
+// ===== 피클리(picklykorea.kr, 2026-12-15) =====
+// 창업자가 "무협맵에 넣어달라" 초대 → 허락 기반 수집(라미라미·미블과 동일 정책). 무인증 공개 JSON API.
+//  목록 GET /api/businesses?limit=100 (전체 활성 ≈45건 한 번에, 지역은 locationTags 태그라 순회 불필요),
+//  상세 GET /api/businesses/{uuid}: address(도로명)·latitude/longitude(이미 지오코딩됨)·visitDays(요일배열)·
+//  businessHours·applicationEndDate(마감)·productInfoOne(제공)·categoryId·channel. 채널=naver_blog만 수집
+//  (xiaohongshu=중국인 체험단 스킵, 목록 레벨에서 거름). 배송형(category delivery) 스킵. 좌표는 scraped_items에
+//  저장란 없어 미저장→오토파일럿이 주소 지오코딩(주소 깔끔해 무난). 요일=visitDays, 시간=businessHours.
+const PICKLY_BASE = 'https://picklykorea.kr';
+const PICKLY_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36';
+// 피클리 category slug → 우리 16종(없으면 categoryByKeyword 폴백, 그래도 없으면 기타). delivery=배송형 스킵.
+const PICKLY_CAT = { restaurant: '음식점', cafe: '카페', beauty: '뷰티', travel: '숙박/여가', fashion: '의류', delivery: null };
+const PICKLY_DAY_ORDER = ['월', '화', '수', '목', '금', '토', '일'];
+async function picklyGet(path) {
+  try { const r = await fetch(PICKLY_BASE + path, { headers: { 'User-Agent': PICKLY_UA, Accept: 'application/json' } }); if (!r.ok) return null; return await r.json(); } catch (e) { return null; }
+}
+function picklyArr(j) { return Array.isArray(j) ? j : (j && (j.data || j.businesses || j.items || j.list || j.content)) || []; }
+async function picklyFetchCategories() { const j = await picklyGet('/api/categories'); const m = {}; picklyArr(j).forEach((c) => { if (c && c.id) m[c.id] = c.slug; }); return m; }
+// ⚠️ 채널 필터는 반드시 ?channel=naver_blog — 파라미터 없이 호출하면 전체(≈45)가 샤오홍슈로 라벨돼 옴(기본셋=중국인 체험단).
+//  ?channel=naver_blog로 받아야 네이버 블로그 공고(≈30)만 정확히 온다(상세 channel=naver_blog 일치).
+async function picklyFetchList() { return picklyArr(await picklyGet('/api/businesses?channel=naver_blog&limit=100')); }
+async function picklyFetchDetail(id) { return picklyGet('/api/businesses/' + encodeURIComponent(id)); }
+function picklyDays(arr) { if (!Array.isArray(arr)) return ''; const set = new Set(arr.map((d) => String(d).trim())); return PICKLY_DAY_ORDER.filter((d) => set.has(d)).join(','); }
+
+async function runPickly({ db, limit = 100, deadlineTs = 0, dedupe: _dedupe = null }) {
+  const platform = '피클리';
+  const today = new Date().toISOString().slice(0, 10);
+  const dedupe = _dedupe || await loadDedupe(db);
+
+  const cats = await picklyFetchCategories();
+  const all = await picklyFetchList();
+  // 활성 + 미만료만. ⚠️ 채널은 목록 `channel`이 전부 xiaohongshu로 나와 신뢰 불가 → 상세의 channel로 거른다(아래 루프).
+  const active = all.filter((b) => String(b.status) === 'active'
+    && (() => { const dl = String(b.applicationEndDate || '').slice(0, 10); return !dl || dl >= today; })());
+
+  // 기존 campaign(link로 uuid) → 마감 갱신 / staged 상태
+  const campByUuid = new Map();
+  for (const r of (await db.execute("SELECT id, deadline, hidden, link FROM campaigns WHERE link LIKE '%picklykorea.kr/business/%'")).rows) {
+    const m = String(r.link || '').match(/business\/([0-9a-fA-F-]+)/); if (m) campByUuid.set(m[1], { id: Number(r.id), deadline: String(r.deadline || ''), hidden: Number(r.hidden || 0) });
+  }
+  const stagedByUuid = new Map((await db.execute("SELECT source_id, status FROM scraped_items WHERE platform='피클리'")).rows.map((r) => [String(r.source_id), String(r.status)]));
+
+  const c = { staged: 0, renewed: 0, current: 0, excluded: 0, dupActive: 0, noAddr: 0, failed: 0 };
+  const needStage = [];
+  for (const b of active) {
+    const id = String(b.id || ''); if (!id) continue;
+    const camp = campByUuid.get(id);
+    if (!camp) {
+      const prev = stagedByUuid.get(id);
+      if (prev === undefined || prev === 'rejected') needStage.push(b);
+      continue;
+    }
+    const dl = String(b.applicationEndDate || '').slice(0, 10);
+    if (dl && dl !== camp.deadline && !camp.hidden) { await db.execute({ sql: 'UPDATE campaigns SET deadline=? WHERE id=?', args: [dl, camp.id] }); c.renewed++; }
+    else c.current++;
+  }
+
+  const targets = needStage.slice(0, limit);
+  for (const b of targets) {
+    if (deadlineTs && Date.now() > deadlineTs) break;
+    const id = String(b.id);
+    try {
+      const d = await picklyFetchDetail(id);
+      await sleep(200);
+      if (!d) { c.failed++; continue; }
+      if (String(d.channel) !== 'naver_blog') { c.excluded++; continue; } // 샤오홍슈(중국인 체험단) 스킵 — 상세 channel 기준
+      const slug = cats[d.categoryId] || '';
+      if (slug === 'delivery' || PICKLY_CAT[slug] === null) { c.excluded++; continue; } // 배송형 스킵
+      const address = String(d.address || d.location || '').trim();
+      if (!address) { c.noAddr++; continue; }
+      const name = cleanStoreName(String(d.name || b.name || '').trim());
+      if (!name) { c.excluded++; continue; }
+      const channel = '블로그'; // naver_blog
+      const deadline = String(d.applicationEndDate || b.applicationEndDate || '').slice(0, 10);
+      const prod = String(d.productInfoOne || d.oneLineIntro || b.oneLineIntro || '').replace(/\s+/g, ' ').trim();
+      const benefit = Number(d.benefitsOne || b.benefitsOne || 0);
+      let content = prod;
+      if (benefit > 0 && !/원|만원/.test(prod)) content = prod ? `${prod} (${benefit.toLocaleString()}원 상당)` : `${benefit.toLocaleString()}원 상당`;
+      const days = picklyDays(d.visitDays);
+      const hours = String(d.businessHours || '').replace(/\s+/g, '').replace(/-/, '~');
+      const auto = categoryByKeyword(content + ' ' + name, name);
+      const category = auto || PICKLY_CAT[slug] || '기타';
+      const url = `${PICKLY_BASE}/business/${id}`;
+      const cls = classify({ name, channel, address }, dedupe, today);
+      if (cls.status === 'dup_active') { c.dupActive++; continue; }
+      const flags = [];
+      if (!auto && !PICKLY_CAT[slug]) flags.push('카테고리확인(기본값 기타)');
+      if (!hours) flags.push('가능시간확인');
+      if (!days) flags.push('가능요일확인');
+      const prev = stagedByUuid.get(id);
+      if (prev === 'rejected') {
+        await db.execute({
+          sql: `UPDATE scraped_items SET source_url=?, name=?, address=?, category=?, channel=?, content=?, deadline=?, hours=?, days=?, exclude_holiday=?, flags=?, dedupe_status=?, matched_place_id=?, status='pending', auto_seen=0, auto_note='', reviewed_at=NULL WHERE platform='피클리' AND source_id=?`,
+          args: [url, name, address, category, channel, content, deadline, hours, days, 0, flags.join(' '), cls.status, cls.matchedPlaceId, id],
+        });
+        c.staged++;
+      } else {
+        const ins = await db.execute({
+          sql: `INSERT OR IGNORE INTO scraped_items
+            (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, status)
+            VALUES ('피클리',?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
+          args: [id, url, name, address, category, channel, content, deadline, hours, days, 0, flags.join(' '), cls.status, cls.matchedPlaceId],
+        });
+        if (ins.rowsAffected > 0) c.staged++;
+      }
+    } catch (e) { c.failed++; }
+  }
+  await db.execute({
+    sql: `INSERT INTO scrape_runs (platform, cursor_from, cursor_to, fetched, staged, excluded, note)
+          VALUES ('피클리', 0, 0, ?, ?, ?, ?)`,
+    args: [active.length, c.staged, c.excluded + c.dupActive + c.noAddr, `naver_blog 활성 ${active.length}/${all.length} (신규 ${c.staged}, 마감갱신 ${c.renewed}, 유지 ${c.current}, dup ${c.dupActive}, 주소없음 ${c.noAddr}, 제외 ${c.excluded}, 실패 ${c.failed})`],
+  });
+  return { platform, active: active.length, total: all.length, newCandidates: needStage.length, processed: targets.length, staged: c.staged, renewed: c.renewed, current: c.current, dupActive: c.dupActive, noAddr: c.noAddr, excluded: c.excluded, failed: c.failed };
+}
+
 // 네이버 로컬검색 카테고리 문자열(예 "음식점>한식", "미용>미용실") → 우리 16종(2026-10-16).
 //  순서대로 첫 매치(구체적→일반). 크롤러가 naverCanonicalName 조회 때 받은 카테고리를 이걸로 매핑해
 //  '네이버 기준' 분류에 사용(키워드 추측 대체). 매칭 없으면 null → 호출측이 키워드 폴백.
@@ -2938,4 +3053,4 @@ function mapNaverCat(cat, name) {
   if (/음식점|한식|중식|일식|양식|분식|술집|주점|이자카야|바\(BAR\)|포장마차|뷔페|도시락|컵밥|고기|육류|해물|생선|치킨|피자|요리|식당|국밥|면류|샐러드|샌드위치|햄버거|이탈리아|파스타|스파게티|레스토랑|떡,한과/.test(c)) return '음식점';
   return '기타';
 }
-module.exports = { categoryByKeyword, mapNaverCat, cleanStoreName, decodeEntities, isHair, PHOTO_RE, loadDedupe, runDinnerqueen, runFoblog, runGangnam, runRingble, runSeouloba, runReviewnote, rnFetchDetail, rnDays, rnHours, runOhmyblog, ombHoursDays, runGooddas, gdParseDetail, runRamirami, rrParseDetail, rrLogin, rrFetchList, runRevu, revuFetchList, revuLogin, revuFetchAuthed, revuFetchDetail, revuRewardClean, revuVisitHours, runPopomon, popFetchList, popFetchActiveList, popFetchDetail, runMrblog, mbSession, mbFetchList, mbParseDetail, mbListItems, runAssaview, avParseDetail, avFetchList, runCometoplay, cpParseDetail, cpFetchList, runScrape, reparsePending, fbParseDetail, fbName, fbDeadline, fbFetchList, fbFetchActiveList, fbResolveAddress, FB_CAMP_LINK_RE, SEOUL_AREA2, AREA2_BY_REGION, deriveDays, cleanHours, parseExcludeHoliday, scrapeDetail, gnFetchList, gnScrapeDetail, gnDetailAddress, gnGuideText, gnDaysFromGuide, rbScrapeDetail, rbParseList, rbFetchList, rbHoursDays, soScrapeDetail, soParseList, soName, soAddress, gdFetchList, ombFetch, rnFetchPage, SO_BASE, SO_VISIT_CAT };
+module.exports = { categoryByKeyword, mapNaverCat, cleanStoreName, decodeEntities, isHair, PHOTO_RE, loadDedupe, runDinnerqueen, runFoblog, runGangnam, runRingble, runSeouloba, runReviewnote, rnFetchDetail, rnDays, rnHours, runOhmyblog, ombHoursDays, runGooddas, gdParseDetail, runRamirami, rrParseDetail, rrLogin, rrFetchList, runRevu, revuFetchList, revuLogin, revuFetchAuthed, revuFetchDetail, revuRewardClean, revuVisitHours, runPopomon, popFetchList, popFetchActiveList, popFetchDetail, runMrblog, mbSession, mbFetchList, mbParseDetail, mbListItems, runAssaview, avParseDetail, avFetchList, runCometoplay, cpParseDetail, cpFetchList, runPickly, picklyFetchList, picklyFetchDetail, picklyFetchCategories, picklyDays, runScrape, reparsePending, fbParseDetail, fbName, fbDeadline, fbFetchList, fbFetchActiveList, fbResolveAddress, FB_CAMP_LINK_RE, SEOUL_AREA2, AREA2_BY_REGION, deriveDays, cleanHours, parseExcludeHoliday, scrapeDetail, gnFetchList, gnScrapeDetail, gnDetailAddress, gnGuideText, gnDaysFromGuide, rbScrapeDetail, rbParseList, rbFetchList, rbHoursDays, soScrapeDetail, soParseList, soName, soAddress, gdFetchList, ombFetch, rnFetchPage, SO_BASE, SO_VISIT_CAT };
