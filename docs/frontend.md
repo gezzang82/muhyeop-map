@@ -41,6 +41,15 @@
 - **칩 디자인**: 채움(fill) → **아웃라인**으로 변경(Figma 1156-1905). 선택 상태 = 흰 배경 + 연한 테두리(`#aaa`, 1.5px) + 볼드(선택 표시는 주로 볼드 텍스트). 칩 아이콘은 배경 서클 없이 글리프만 `currentColor`. `filterChannel`의 active 토글은 `.filter-chip[data-channel]`만 대상(카테고리 칩 제외).
 - **셀렉트시트 위치**: `#selectSheetPanel`은 원래 제보 모달 안에 있어, 모달 밖(지도 필터)에서 열 땐 `openSelectSheet`가 패널을 `document.body`로 되돌림(안 그러면 숨은 모달 안에 갇혀 안 보임). 모달 셀렉트를 다시 열면 그 모달로 재이동(자기교정).
 
+## 핀 보기 모드 (카테고리 ↔ 플랫폼) + 플랫폼 핀 + `···` 더보기 (2026-12-19)
+지도 상단 칩 줄 맨 앞 **세그먼트 토글 `[카테고리 | 플랫폼]`**(`.pin-view-seg`, `setPinViewMode`)로 **핀 보기 방식**을 전환. `_pinViewMode`('category'|'platform'). 기존 채널칩(블로그/클립/…)은 **제거**(마크업만; `filterChannel`/`currentChannelFilter` 로직은 재사용 대비 app.js에 잔존).
+- **플랫폼 핀**: 플랫폼 모드 + 활성 매장이면 `getPlacePin`이 카테고리 SVG 대신 **플랫폼 로고 이미지**(`image/pin_plat_<slug>.png` 디폴트 34px·`_sel.png` 선택 48px) 반환. 대표 플랫폼=`getPlacePlatform(place)`(활성 캠페인 중 **마감 임박** 1개의 platform, 상시=맨 뒤). `PLATFORM_SLUG` 15종(리뷰노트=reviewnote·레뷰=revu·강남맛집=gangnam·디너의여왕=dinnerqueen·미블=mrblog·아싸뷰=assaview·포포몬=popomon·포블로그=foblog·구구다스=gooddas·오마이블로그=ohmyblog·피클리=pickly·링블=ringble·라미라미=ramirami·놀러와=nollawa·서울오빠=seouloba). 매핑 밖/캠페인 미로드/비활성 → 기존 카테고리·회색 핀 폴백(로드 후 재렌더에서 전환). anchor·recPinBadge 동일. 한 매장 여러 플랫폼은 1.3%뿐이라 대표 로직 거의 안 걸림.
+- **필터**: `applyCategoryFilter`(`matchesCategoryFilter`)·`applyPlatformFilter`(`matchesPlatformFilter`) 각각. `setPinViewMode`가 모드 전환 시 **반대 필터를 '전체'로 리셋**(각 모드가 '전체+칩'을 독립으로 가짐). `renderMarkers`/`renderSidebar` 필터체인에 모드별로 AND.
+- **카테고리 칩**: `buildFilterChips`(`PIN_CATEGORY_CHIPS` 17종, 빈도순)가 PC·모바일 칩 묶음을 단일소스로 채움. 칩 아이콘=**배경 원 없는 플랫 컬러 글리프**(`.cat-chip-ic` `image/ic_cat_<slug>.png`, `CAT_ICON_SLUG`) — 지도 핀의 '컬러원+흰글리프'와 다름(원우님 지정). 플랫폼 칩(`PIN_PLATFORM_CHIPS` 16종)은 텍스트만.
+- **PC = 네이버식 `···` 더보기 한 줄**(`.pc-chips-row` nowrap `overflow:hidden`): 노출 = `PC_CAT_VISIBLE`(전체·음식점·카페·뷰티·헤어·문화·숙박/여가, **운동은 폭 맞춤 위해 제외**) / 플랫폼은 앞 8개(`PC_CHIP_VISIBLE`). 나머지는 **`···` 원형버튼(`.chip-more-btn`) → 2열 그리드 팝오버(`#chipMorePopover`, `.chip-more-item`)**. `renderChipMorePopover`가 현재 모드의 나머지(카테고리=`PC_CAT_REST`, 운동 맨 앞)를 아이콘+라벨 셀로. **우측정렬**: `openChipMorePopover`가 `position:fixed`의 `right`로 버튼 오른쪽 끝에 핀(화면 밖이면 8px 가드). 모바일은 **전체 칩 가로 스크롤**(`···` 없음, `.mobile-chips-row` 그대로).
+  - ⚠️ **팝오버 닫힘 2가지 함정**: ①`.chip-more-popover{display:grid}`가 UA `[hidden]{display:none}`를 **우선순위로 이겨** `hidden=true`가 안 먹음 → `.chip-more-popover[hidden]{display:none}` 명시 필수(항목/토글/바깥 클릭 close가 전부 이것 때문에 안 먹던 것). ②**네이버 지도 캔버스 클릭은 document로 전파 안 돼** document 바깥클릭 핸들러(`_closeChipMoreOutside`)만으론 지도 클릭 시 안 닫힘 → `openChipMorePopover`에서 `naver.maps.Event.addListener(map, 'click'/'dragstart'/'zoom_changed', closeChipMorePopover)` 추가 바인딩(닫을 때 removeListener). 토글 클릭은 `setPinViewMode` 선두에서 항상 close.
+- 결정·이유 [[06-decision-log]] 2026-12-19. 에셋은 Figma exportAsync로만 투명 추출됨(MCP export는 캔버스 검정 입힘).
+
 ## 사이드바 "모집 중인 협찬" 정렬
 - **마감임박순**으로 정렬(2026-07-27). 장소별 `getActiveCampaigns(p.id)`의 마감일 중 **가장 이른 것**(`deadlineToUTC`)을 오름차순. 마감일 빈 값(상시)은 `Infinity`라 **맨 아래**로 감.
 - 마감일 **동률이면 세션마다 무작위로 셔플**(`placeShuffleKey`, 2026-07-28). 배치 등록(강남맛집 N건→디너의여왕 N건)으로 같은 마감일·같은 플랫폼이 뭉텅이로 붙는 걸 방지. 난수는 **페이지 로드마다 새로 생성**(방문할 때마다 순서 변화) + **세션 중엔 장소ID별로 고정**(지도 이동·리렌더에도 안 튐). 과거 tie-break였던 "최근 등록 먼저"는 이 셔플로 대체됨.
