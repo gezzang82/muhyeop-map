@@ -1366,6 +1366,8 @@ function closeBannerPopup() {
   document.getElementById('bannerPopupOverlay').classList.remove('show');
   // 이벤트 팝업을 닫은 직후 = 알림 소프트 프롬프트 띄우기 좋은 순간(iOS 토큰 확보). 배너 탭→공지로 간 경우엔
   //  오버레이가 떠 있어 maybePromptPush가 알아서 스킵하고 다음 기회로 미룬다.
+  // 핀 보기 토글 코칭마크(모바일 1회)를 먼저 띄우고, 그게 뜨면 push는 _pushPromptBlocked로 보류됐다 코치 닫힐 때 이어짐.
+  setTimeout(function () { try { maybeShowPinViewCoach(); } catch (e) {} }, 600);
   setTimeout(function () { try { maybePromptPush(); } catch (e) {} }, 800);
 }
 
@@ -10171,7 +10173,7 @@ async function initPush() {
 //  → 좋은 순간(이벤트 팝업 닫은 직후 등)에 '소프트 프리프롬프트'를 1회만 띄우고, 동의한 사람만 OS 권한을 요청
 //    (OS 원샷 팝업을 무관심 유저에게 낭비하지 않는 iOS 권장 패턴). '나중에'/닫기는 다시 안 물음.
 function _pushPromptBlocked() {
-  const sel = ['#bannerPopupOverlay.show', '#alertPopupOverlay.open', '#noticeOverlay.open', '#noticeDetailOverlay.open', '.modal-overlay.open', '.mobile-sheet.show'];
+  const sel = ['#bannerPopupOverlay.show', '#alertPopupOverlay.open', '#noticeOverlay.open', '#noticeDetailOverlay.open', '.modal-overlay.open', '.mobile-sheet.show', '#pinViewCoach:not([hidden])'];
   try { return sel.some(s => document.querySelector(s)); } catch (e) { return false; }
 }
 
@@ -10245,6 +10247,59 @@ async function maybePromptPush() {
     }
   });
 }
+// ===== 핀 보기 모드 토글 첫 실행 코칭마크 (모바일 전용·최초 1회, Figma 2501:15) =====
+// 홈 지도의 세그먼트 토글[카테고리|플랫폼]을 스포트라이트+툴팁으로 1회 안내. 딤 탭/'알겠어요'로 닫고 localStorage 기록.
+function _isHomeTabActive() {
+  try {
+    if (document.body.classList.contains('tab-active')) return false;   // 전체화면 탭(내장소/커뮤니티/MY)
+    const a = document.querySelector('.gnb-tab.active');
+    return !!a && a.getAttribute('data-tab') === 'home';                 // 즐겨찾기 등 제외, 홈만
+  } catch (e) { return false; }
+}
+// 코칭마크 스포트라이트/툴팁을 토글(rect) 기준으로 배치
+function positionPinViewCoach(r) {
+  const spot = document.getElementById('coachSpotlight');
+  const tip = document.getElementById('coachTip');
+  const arrow = document.getElementById('coachTipArrow');
+  if (!spot || !tip || !arrow) return;
+  const pad = 6;
+  spot.style.top = (r.top - pad) + 'px';
+  spot.style.left = (r.left - pad) + 'px';
+  spot.style.width = (r.width + pad * 2) + 'px';
+  spot.style.height = (r.height + pad * 2) + 'px';
+  spot.style.borderRadius = ((r.height + pad * 2) / 2) + 'px';
+  tip.style.top = (r.bottom + pad + 10) + 'px';   // 스포트라이트 아래 + 화살표 공간
+  // 화살표가 토글 중앙 x를 가리키게(.coach-tip이 left:16이라 그만큼 빼고, 화살표 반폭 9 보정). 카드 안쪽으로 클램프.
+  const cx = r.left + r.width / 2;
+  let aLeft = cx - 16 - 9;
+  aLeft = Math.max(14, Math.min(aLeft, window.innerWidth - 16 - 16 - 18 - 14));
+  arrow.style.left = aLeft + 'px';
+}
+function maybeShowPinViewCoach() {
+  try {
+    if (!isMobileView()) return;                                  // 모바일 전용(PC 제외)
+    if (localStorage.getItem('mh_coach_pinview') === '1') return; // 이미 1회 봤으면 절대 재노출 안 함
+    if (!_isHomeTabActive()) return;                              // 홈 탭에서만
+    if (_pushPromptBlocked()) return;                             // 다른 오버레이/모달/시트/이벤트팝업 떠 있으면 보류
+    const seg = document.querySelector('.mobile-chips-row .pin-view-seg');
+    if (!seg) return;
+    const r = seg.getBoundingClientRect();
+    if (!r.width || r.bottom <= 0 || r.top >= window.innerHeight) return;  // 화면에 안 보이면 보류
+    const ov = document.getElementById('pinViewCoach');
+    if (!ov) return;
+    positionPinViewCoach(r);
+    ov.hidden = false;
+  } catch (e) {}
+}
+function dismissPinViewCoach(e, viaBtn) {
+  // 딤 영역 탭 또는 '알겠어요' 버튼 → 닫고 1회성 기록. (버튼/딤 어느 쪽이든 동일 처리)
+  try { localStorage.setItem('mh_coach_pinview', '1'); } catch (ex) {}
+  const ov = document.getElementById('pinViewCoach');
+  if (ov) ov.hidden = true;
+  // 코치가 가렸던 '첫 실행' 다음 단계(앱 푸시 소프트 프롬프트, 앱 전용)를 이어서 시도 — 웹에선 no-op.
+  setTimeout(function () { try { maybePromptPush(); } catch (ex) {} }, 400);
+}
+
 // 내 장소 알림 ON 저장 시: 네이티브면 OS 알림 권한 맥락요청 + FCM 토큰 등록(로그인 상태라 user_id 귀속).
 //  발송 대상은 서버가 user_places.alarm_enabled로 직접 조회 → 여기선 '권한+토큰'만 확보. 반환=권한 허용 여부.
 async function ensurePushForMyPlaceAlarm() {
@@ -10383,6 +10438,8 @@ window.addEventListener('load', async function() {
   initPush(); // 앱 푸시 초기화(네이티브만, 백그라운드)
   // 부팅 폴백: 이벤트 팝업이 없는(오늘 그만 보기 등) 유저도 알림 소프트 프롬프트를 받도록 한 번 시도.
   //  팝업/시트가 떠 있으면 maybePromptPush가 스킵(플래그 안 세움) → closeBannerPopup 등 다음 기회에 뜸.
+  // 핀 보기 토글 코칭마크 부팅 폴백(이벤트 팝업 없는 유저도 1회 안내) — push보다 먼저 시도해 코치가 뜨면 push는 보류.
+  setTimeout(function () { try { maybeShowPinViewCoach(); } catch (e) {} }, 3500);
   setTimeout(function () { try { maybePromptPush(); } catch (e) {} }, 5000);
   initNativeKeyboard(); // 키보드 올라올 때 웹뷰 밀림 방지 + 포커스 입력 키보드 위로 스크롤(네이티브만)
 });
@@ -10390,6 +10447,17 @@ window.addEventListener('load', async function() {
 let _prevIsMobile = isMobileView();
 window.addEventListener('resize', function() {
   const isMobile = isMobileView();
+
+  // 코칭마크가 떠 있으면: 모바일 유지면 토글 위치로 재배치, PC로 바뀌었으면 닫음(모바일 전용)
+  try {
+    const coach = document.getElementById('pinViewCoach');
+    if (coach && !coach.hidden) {
+      const seg = isMobile ? document.querySelector('.mobile-chips-row .pin-view-seg') : null;
+      const r = seg && seg.getBoundingClientRect();
+      if (r && r.width) positionPinViewCoach(r);
+      else coach.hidden = true;   // PC 전환/토글 사라짐 → 닫기(1회성 플래그는 건드리지 않음=다음 기회 재시도)
+    }
+  } catch (e) {}
 
   if (!_prevIsMobile && isMobile) {
     // PC → 모바일: pc-report-mode 해제

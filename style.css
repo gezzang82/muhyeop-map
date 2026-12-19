@@ -846,6 +846,47 @@ body.pc-myplaces-mode #mlItems .ml-card-bell { background: none; border: none; c
 .chip-more-item.active { font-weight: 700; color: #111; }
 .chip-more-item .cat-chip-ic { width: 20px; height: 20px; }
 .chip-more-item > span { overflow: hidden; text-overflow: ellipsis; }
+
+/* ===== 핀 보기 모드 토글 첫 실행 코칭마크 (모바일 전용·최초 1회, Figma 2501:15) ===== */
+/* 오버레이 자체는 투명(딤은 .coach-spotlight의 box-shadow 컷아웃이 담당) — 전체 탭 영역 + 지도/하단GNB 위 */
+.coach-overlay { position: fixed; inset: 0; z-index: 9800; background: transparent; }
+.coach-overlay[hidden] { display: none; }
+/* 토글 자리만 뚫고(투명) 나머지 딤 55% + 은은한 흰 글로우/링. top/left/size/radius는 JS가 토글 위치로 설정 */
+.coach-spotlight {
+  position: fixed; border-radius: 22px; pointer-events: none;
+  box-shadow: 0 0 0 3px rgba(255,255,255,0.95),      /* 흰 링 */
+              0 0 14px 5px rgba(255,255,255,0.45),   /* 은은한 글로우 */
+              0 0 0 9999px rgba(0,0,0,0.55);         /* 나머지 딤 */
+}
+/* 툴팁: 토글 바로 아래. 좌우 16px 여백(left/right 고정), top은 JS가 설정 */
+.coach-tip { position: fixed; left: 16px; right: 16px; }
+.coach-tip-arrow {
+  position: absolute; top: -8px; left: 24px;   /* left는 JS가 토글 중앙 x로 설정 */
+  width: 0; height: 0;
+  border-left: 9px solid transparent; border-right: 9px solid transparent;
+  border-bottom: 9px solid #fff;
+}
+.coach-tip-card {
+  background: #fff; border-radius: 14px; padding: 18px 16px 16px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.22);
+}
+.coach-tip-title {
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 18px; font-weight: 700; color: #222; line-height: 1.3;
+}
+.coach-tip-desc {
+  margin-top: 8px;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 14px; font-weight: 400; color: #555; line-height: 1.45;
+}
+.coach-tip-btn {
+  margin-top: 16px; width: 100%; height: 48px; border: 0; border-radius: 10px;
+  background: #E82A2D; color: #fff; cursor: pointer;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 16px; font-weight: 700;
+}
+.coach-tip-btn:active { background: #d02528; }
+
 /* 카테고리 칩(맨 앞, 바텀시트 트리거) */
 .filter-chip--category .cat-chip-caret { flex: 0 0 auto; color: #333; margin-left: -1px; transition: transform 0.15s; }
 .filter-chip--category.dropdown-open .cat-chip-caret { transform: rotate(180deg); }
