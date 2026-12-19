@@ -762,17 +762,15 @@ body.pc-myplaces-mode #mlItems .ml-card-bell { background: none; border: none; c
 
 .pc-chips-row {
   display: flex;
-  gap: 8px 6px;            /* row-gap 8(두 줄 간격) / column-gap 6 */
-  flex-wrap: wrap;         /* PC는 가로 스크롤 대신 두 줄 wrap(칩이 많아 숨는 칩 방지) */
+  gap: 6px;
+  flex-wrap: nowrap;       /* 한 줄: 앞 8개 칩 + '···' 더보기 버튼(나머지는 팝오버) */
   box-sizing: border-box;
   width: 100%;
   padding: 6px 0 10px 0;
   margin: -6px 0 -10px;
+  overflow: hidden;        /* 한 줄 고정 — 넘치면 클립(칩 수를 8개로 제한해 클립 안 나게 설계) */
 }
 .pc-chips-row::-webkit-scrollbar { display: none; }
-/* 칩 묶음을 display:contents로 풀어 칩들이 토글과 함께 직접 wrap되게(둘째 줄이 row 왼쪽에서 시작, 들여쓰기 없음).
-   숨김 묶음(:not([hidden]))은 제외 → 활성 모드 칩만 흐름. 모바일은 .mobile-chips-row라 영향 없음(기존 스크롤 유지). */
-.pc-chips-row .chips-group:not([hidden]) { display: contents; }
 
 @media (hover: none) and (pointer: coarse) {
   .pc-map-top { display: none; }
@@ -801,6 +799,7 @@ body.pc-myplaces-mode #mlItems .ml-card-bell { background: none; border: none; c
   display: inline-flex; align-items: center;
   height: 40px; padding: 2px; box-sizing: border-box;
   background: #E9E9EB; border-radius: 20px;
+  border: 1px solid #ddd;   /* 흰 배경/지도 위에서 트랙 경계 또렷하게(칩 테두리와 동일 톤) */
   flex-shrink: 0; align-self: center;
 }
 .pin-view-seg-btn {
@@ -816,6 +815,35 @@ body.pc-myplaces-mode #mlItems .ml-card-bell { background: none; border: none; c
 .chips-group[hidden] { display: none; }
 /* 카테고리 칩 아이콘 = 배경 원 없는 플랫 컬러 글리프 이미지(image/ic_cat_*.png) */
 .cat-chip-ic { width: 20px; height: 20px; display: block; flex: 0 0 auto; border-radius: 0; }
+
+/* ===== PC 칩 줄 '···' 더보기(네이버 지도식) 원형 버튼 + 팝오버(나머지 칩 2열 그리드) ===== */
+.chip-more-btn {
+  flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%;
+  border: 1px solid #ddd; background: #fff; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08); transition: all 0.15s; padding: 0;
+}
+.chip-more-btn:hover { border-color: #bbb; }
+.chip-more-btn.active, .chip-more-btn.open { border-color: #1a6dff; }   /* 팝오버 안 항목이 선택됐거나 열림 */
+.chip-more-popover {
+  position: fixed;   /* .pc-chips-row overflow 클립 탈출 — top/left는 JS에서 버튼 위치로 설정 */
+  z-index: 60; background: #fff; border: 1px solid #eee; border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.14); padding: 6px;
+  display: grid; grid-template-columns: 1fr 1fr; width: 280px; box-sizing: border-box;
+}
+.chip-more-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 11px 12px; border: 0; background: transparent; cursor: pointer;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 15px; font-weight: 400; color: #333; text-align: left;
+  border-bottom: 1px solid #eee;   /* 행 사이 가로 구분선 */
+  white-space: nowrap; min-width: 0;
+}
+.chip-more-item--lastrow { border-bottom: 0; }   /* 마지막 행은 구분선 없음 */
+.chip-more-item:hover { background: #f6f7f9; border-radius: 8px; }
+.chip-more-item.active { font-weight: 700; color: #111; }
+.chip-more-item .cat-chip-ic { width: 20px; height: 20px; }
+.chip-more-item > span { overflow: hidden; text-overflow: ellipsis; }
 /* 카테고리 칩(맨 앞, 바텀시트 트리거) */
 .filter-chip--category .cat-chip-caret { flex: 0 0 auto; color: #333; margin-left: -1px; transition: transform 0.15s; }
 .filter-chip--category.dropdown-open .cat-chip-caret { transform: rotate(180deg); }
@@ -3536,6 +3564,8 @@ body.pc-about-mode #aboutOverlay .intro-legal li { font-size: 14px; }
 }
 /* 카테고리 칩 안쪽 오른쪽 여백 -2px(간격은 유지) */
 .mobile-chips-row .filter-chip--category { padding-right: 12px; }
+/* 모바일: 카테고리 칩(음식점~)만 좌우 패딩 축소 — '전체'(아이콘 없음)는 14px 유지 */
+.mobile-chips-row .filter-chip[data-category-filter]:not([data-category-filter="전체"]) { padding-left: 10px; padding-right: 10px; }
 /* 모바일 세그먼트/칩 아이콘 크기 — 칩이 작아(32px·13px) 세그도 칩 높이에 맞춰 축소 */
 .mobile-chips-row .pin-view-seg { height: 32px; border-radius: 16px; }
 .mobile-chips-row .pin-view-seg-btn { height: 28px; border-radius: 14px; font-size: 13px; padding: 0 12px; }

@@ -25,7 +25,7 @@
   <link rel="apple-touch-icon" href="image/favicon-180.png">
   <link rel="manifest" href="site.webmanifest">
   <meta name="theme-color" content="#F51122">
-  <link rel="stylesheet" href="style.css?v=326">
+  <link rel="stylesheet" href="style.css?v=327">
   <link rel="preconnect" href="https://cdn.jsdelivr.net">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
   <script>
@@ -680,7 +680,10 @@
         <div class="chips-group chips-group--category"></div>
         <div class="chips-group chips-group--platform" hidden></div>
       </div>
+      <!-- '···' 더보기 팝오버(나머지 칩 2열 그리드) — position:fixed라 pc-chips-row overflow 탈출. app.js renderChipMorePopover가 채움 -->
+      <div class="chip-more-popover" id="chipMorePopover" hidden onwheel="event.stopPropagation()"></div>
     </div>
+
 
     <!-- PC 팝업 카드 -->
     <div id="pcCard" class="pc-card">
@@ -706,6 +709,7 @@
         <div class="chips-group chips-group--platform" hidden></div>
       </div>
     </div>
+
 
     <button class="btn-my-location" onclick="moveToMyLocation()" title="내 위치로 이동"><img src="image/ic_local_20.svg" width="20" height="20" alt="내 위치"></button>
     <div class="btn-zoom-group">
@@ -1621,7 +1625,7 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/bodymovin/5.12.2/lottie.min.js"></script>
-  <script src="app.js?v=352"></script>
+  <script src="app.js?v=353"></script>
   <!-- Vercel Web Analytics 제거(2026-11-05): 자체 방문집계(site_daily/?visit=1)와 중복이라 Web Analytics Events 비용만 발생 → 삭제 -->
 
 </body>

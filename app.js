@@ -627,6 +627,8 @@ function applyCategoryFilter(value) {
 // ===== 핀 보기 모드(세그먼트 토글) + 인라인 카테고리/플랫폼 칩 (Figma 2482:67959) =====
 const PIN_CATEGORY_CHIPS = ['전체','음식점','카페','뷰티','운동','헤어','문화','숙박/여가','안경/잡화','운세','사진관','반려동물','의류','자동차','꽃집','파티룸','기타'];
 const PIN_PLATFORM_CHIPS = ['전체','리뷰노트','강남맛집','디너의여왕','포포몬','레뷰','미블','서울오빠','포블로그','오마이블로그','아싸뷰','놀러와','링블','라미라미','구구다스','피클리'];
+// PC 칩 줄은 한 줄: 앞 N개만 노출 + '···' 더보기(나머지는 팝오버). 모바일은 전체 가로 스크롤(그대로).
+const PC_CHIP_VISIBLE = 8;
 
 // 카테고리 칩 아이콘 = 배경 원 없는 플랫 컬러 글리프(image/ic_cat_<slug>.png). '전체' 등 미매핑은 아이콘 없음.
 const CAT_ICON_SLUG = {
@@ -645,20 +647,102 @@ function _filterChipHtml(kind, val, active) {
   }
   return `<button type="button" class="filter-chip${active ? ' active' : ''}" data-platform-filter="${val}" onclick="applyPlatformFilter('${val}')">${val}</button>`;
 }
-// PC/모바일 두 칩줄의 카테고리/플랫폼 칩을 채운다(단일 소스). 아이콘은 getCategoryPin 재사용이라 app.js 로드 후 실행.
+// 나머지(팝오버) 항목에 현재 필터가 들어있는지 → '···' 버튼 active 톤
+function chipMoreHasActive(kind) {
+  if (kind === 'cat') return !!currentCategoryFilter && PIN_CATEGORY_CHIPS.slice(PC_CHIP_VISIBLE).includes(currentCategoryFilter);
+  return currentPlatformFilter !== '전체' && PIN_PLATFORM_CHIPS.slice(PC_CHIP_VISIBLE).includes(currentPlatformFilter);
+}
+// PC '···' 더보기 버튼(네이버 지도식 원형 흰 칩 + 파란 점3개). 칩 줄 맨 끝.
+function chipMoreBtnHtml(kind) {
+  const act = chipMoreHasActive(kind) ? ' active' : '';
+  return `<button type="button" class="chip-more-btn${act}" aria-label="더보기" onclick="toggleChipMorePopover(event)">`
+    + `<svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="4.5" cy="10" r="1.6" fill="#1a6dff"/><circle cx="10" cy="10" r="1.6" fill="#1a6dff"/><circle cx="15.5" cy="10" r="1.6" fill="#1a6dff"/></svg>`
+    + `</button>`;
+}
+// 칩줄 채우기: PC=앞 PC_CHIP_VISIBLE개 + '···' / 모바일=전체(가로 스크롤). 단일 소스.
 function buildFilterChips() {
   const curCat = currentCategoryFilter || '전체';
-  const catHtml = PIN_CATEGORY_CHIPS.map(c => _filterChipHtml('cat', c, c === curCat)).join('');
-  const platHtml = PIN_PLATFORM_CHIPS.map(p => _filterChipHtml('plat', p, p === currentPlatformFilter)).join('');
-  document.querySelectorAll('.chips-group--category').forEach(g => { g.innerHTML = catHtml; });
-  document.querySelectorAll('.chips-group--platform').forEach(g => { g.innerHTML = platHtml; });
+  const catAll = PIN_CATEGORY_CHIPS.map(c => _filterChipHtml('cat', c, c === curCat)).join('');
+  const platAll = PIN_PLATFORM_CHIPS.map(p => _filterChipHtml('plat', p, p === currentPlatformFilter)).join('');
+  // 모바일: 전체 칩 가로 스크롤(기존 그대로)
+  document.querySelectorAll('.mobile-chips-row .chips-group--category').forEach(g => { g.innerHTML = catAll; });
+  document.querySelectorAll('.mobile-chips-row .chips-group--platform').forEach(g => { g.innerHTML = platAll; });
+  // PC: 앞 8개 + '···' 더보기(나머지는 팝오버)
+  const catVis = PIN_CATEGORY_CHIPS.slice(0, PC_CHIP_VISIBLE).map(c => _filterChipHtml('cat', c, c === curCat)).join('') + chipMoreBtnHtml('cat');
+  const platVis = PIN_PLATFORM_CHIPS.slice(0, PC_CHIP_VISIBLE).map(p => _filterChipHtml('plat', p, p === currentPlatformFilter)).join('') + chipMoreBtnHtml('plat');
+  document.querySelectorAll('.pc-chips-row .chips-group--category').forEach(g => { g.innerHTML = catVis; });
+  document.querySelectorAll('.pc-chips-row .chips-group--platform').forEach(g => { g.innerHTML = platVis; });
+}
+// '···' 버튼 active 톤 갱신(팝오버 안 항목이 현재 필터면)
+function updateChipMoreBtnActive() {
+  const ca = chipMoreHasActive('cat'), pa = chipMoreHasActive('plat');
+  document.querySelectorAll('.pc-chips-row .chips-group--category .chip-more-btn').forEach(b => b.classList.toggle('active', ca));
+  document.querySelectorAll('.pc-chips-row .chips-group--platform .chip-more-btn').forEach(b => b.classList.toggle('active', pa));
 }
 function updateCategoryChipActive() {
   const cur = currentCategoryFilter || '전체';
   document.querySelectorAll('.filter-chip[data-category-filter]').forEach(b => b.classList.toggle('active', b.dataset.categoryFilter === cur));
+  updateChipMoreBtnActive();
 }
 function updatePlatformChipActive() {
   document.querySelectorAll('.filter-chip[data-platform-filter]').forEach(b => b.classList.toggle('active', b.dataset.platformFilter === currentPlatformFilter));
+  updateChipMoreBtnActive();
+}
+// ===== '···' 더보기 팝오버(나머지 칩 2열 그리드) =====
+// 현재 보기 모드(_pinViewMode)의 나머지 항목을 2열 그리드로 채움. 셀=아이콘+라벨(카테고리)/텍스트(플랫폼), 행 사이 구분선.
+function renderChipMorePopover() {
+  const pop = document.getElementById('chipMorePopover');
+  if (!pop) return;
+  let items, cells;
+  if (_pinViewMode === 'category') {
+    items = PIN_CATEGORY_CHIPS.slice(PC_CHIP_VISIBLE);
+    const curCat = currentCategoryFilter || '전체';
+    const lrStart = items.length % 2 === 0 ? items.length - 2 : items.length - 1;  // 마지막 행(2열) 시작 인덱스
+    cells = items.map((c, i) => `<button type="button" class="chip-more-item${c === curCat ? ' active' : ''}${i >= lrStart ? ' chip-more-item--lastrow' : ''}" data-category-filter="${c}" onclick="pickChipMore('cat','${c}')">${catChipIconHtml(c)}<span>${c}</span></button>`).join('');
+  } else {
+    items = PIN_PLATFORM_CHIPS.slice(PC_CHIP_VISIBLE);
+    const lrStart = items.length % 2 === 0 ? items.length - 2 : items.length - 1;
+    cells = items.map((p, i) => `<button type="button" class="chip-more-item${p === currentPlatformFilter ? ' active' : ''}${i >= lrStart ? ' chip-more-item--lastrow' : ''}" data-platform-filter="${p}" onclick="pickChipMore('plat','${p}')"><span>${p}</span></button>`).join('');
+  }
+  pop.innerHTML = cells;
+}
+function toggleChipMorePopover(e) {
+  if (e) e.stopPropagation();
+  const pop = document.getElementById('chipMorePopover');
+  if (!pop) return;
+  if (pop.hidden) openChipMorePopover(); else closeChipMorePopover();
+}
+function openChipMorePopover() {
+  const pop = document.getElementById('chipMorePopover');
+  if (!pop) return;
+  renderChipMorePopover();
+  pop.hidden = false;   // 먼저 보이게 해 폭 측정
+  // 현재 모드의 '···' 버튼 아래, 우측 정렬(position:fixed라 pc-chips-row overflow 클립 탈출)
+  const grp = document.querySelector(`.pc-chips-row .chips-group--${_pinViewMode}`);
+  const btn = grp ? grp.querySelector('.chip-more-btn') : null;
+  if (btn) {
+    const r = btn.getBoundingClientRect();
+    let left = r.right - pop.offsetWidth;
+    if (left < 8) left = 8;
+    pop.style.top = (r.bottom + 8) + 'px';
+    pop.style.left = left + 'px';
+  }
+  document.querySelectorAll('.pc-chips-row .chip-more-btn').forEach(b => b.classList.add('open'));
+  setTimeout(() => document.addEventListener('click', _closeChipMoreOutside), 0);
+}
+function closeChipMorePopover() {
+  const pop = document.getElementById('chipMorePopover');
+  if (pop) pop.hidden = true;
+  document.querySelectorAll('.pc-chips-row .chip-more-btn').forEach(b => b.classList.remove('open'));
+  document.removeEventListener('click', _closeChipMoreOutside);
+}
+function _closeChipMoreOutside(e) {
+  if (e.target.closest && (e.target.closest('#chipMorePopover') || e.target.closest('.chip-more-btn'))) return;
+  closeChipMorePopover();
+}
+function pickChipMore(kind, val) {
+  if (kind === 'cat') applyCategoryFilter(val); else applyPlatformFilter(val);
+  closeChipMorePopover();
 }
 // 플랫폼 칩 선택 → 그 플랫폼 활성 매장만 (카테고리 필터의 플랫폼 버전)
 function applyPlatformFilter(value) {
@@ -677,6 +761,7 @@ function setPinViewMode(mode) {
   document.querySelectorAll('.pin-view-seg-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
   document.querySelectorAll('.chips-group--category').forEach(g => { g.hidden = (mode !== 'category'); });
   document.querySelectorAll('.chips-group--platform').forEach(g => { g.hidden = (mode !== 'platform'); });
+  closeChipMorePopover();   // 모드 전환 시 '···' 팝오버 닫기(다음 열 때 그 모드의 나머지로 갱신)
   invalidateActiveCache();
   renderAll();
 }
