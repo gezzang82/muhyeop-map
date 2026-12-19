@@ -627,8 +627,11 @@ function applyCategoryFilter(value) {
 // ===== 핀 보기 모드(세그먼트 토글) + 인라인 카테고리/플랫폼 칩 (Figma 2482:67959) =====
 const PIN_CATEGORY_CHIPS = ['전체','음식점','카페','뷰티','운동','헤어','문화','숙박/여가','안경/잡화','운세','사진관','반려동물','의류','자동차','꽃집','파티룸','기타'];
 const PIN_PLATFORM_CHIPS = ['전체','리뷰노트','강남맛집','디너의여왕','포포몬','레뷰','미블','서울오빠','포블로그','오마이블로그','아싸뷰','놀러와','링블','라미라미','구구다스','피클리'];
-// PC 칩 줄은 한 줄: 앞 N개만 노출 + '···' 더보기(나머지는 팝오버). 모바일은 전체 가로 스크롤(그대로).
-const PC_CHIP_VISIBLE = 8;
+// PC 칩 줄은 한 줄: 노출 칩 + '···' 더보기(나머지는 팝오버). 모바일은 전체 가로 스크롤(그대로).
+// 카테고리는 명시적 노출 리스트(운동 제외 — 폭 맞춤). 나머지(운동 먼저)는 원래 순서 유지해 팝오버로.
+const PC_CAT_VISIBLE = ['전체','음식점','카페','뷰티','헤어','문화','숙박/여가'];
+const PC_CAT_REST = PIN_CATEGORY_CHIPS.filter(c => !PC_CAT_VISIBLE.includes(c)); // 운동·안경/잡화·운세·…·기타
+const PC_CHIP_VISIBLE = 8; // 플랫폼 노출 개수(앞 8개)
 
 // 카테고리 칩 아이콘 = 배경 원 없는 플랫 컬러 글리프(image/ic_cat_<slug>.png). '전체' 등 미매핑은 아이콘 없음.
 const CAT_ICON_SLUG = {
@@ -649,7 +652,7 @@ function _filterChipHtml(kind, val, active) {
 }
 // 나머지(팝오버) 항목에 현재 필터가 들어있는지 → '···' 버튼 active 톤
 function chipMoreHasActive(kind) {
-  if (kind === 'cat') return !!currentCategoryFilter && PIN_CATEGORY_CHIPS.slice(PC_CHIP_VISIBLE).includes(currentCategoryFilter);
+  if (kind === 'cat') return !!currentCategoryFilter && PC_CAT_REST.includes(currentCategoryFilter);
   return currentPlatformFilter !== '전체' && PIN_PLATFORM_CHIPS.slice(PC_CHIP_VISIBLE).includes(currentPlatformFilter);
 }
 // PC '···' 더보기 버튼(네이버 지도식 원형 흰 칩 + 파란 점3개). 칩 줄 맨 끝.
@@ -667,8 +670,8 @@ function buildFilterChips() {
   // 모바일: 전체 칩 가로 스크롤(기존 그대로)
   document.querySelectorAll('.mobile-chips-row .chips-group--category').forEach(g => { g.innerHTML = catAll; });
   document.querySelectorAll('.mobile-chips-row .chips-group--platform').forEach(g => { g.innerHTML = platAll; });
-  // PC: 앞 8개 + '···' 더보기(나머지는 팝오버)
-  const catVis = PIN_CATEGORY_CHIPS.slice(0, PC_CHIP_VISIBLE).map(c => _filterChipHtml('cat', c, c === curCat)).join('') + chipMoreBtnHtml('cat');
+  // PC: 노출 칩 + '···' 더보기(나머지는 팝오버). 카테고리는 명시 리스트(운동 제외), 플랫폼은 앞 8개.
+  const catVis = PC_CAT_VISIBLE.map(c => _filterChipHtml('cat', c, c === curCat)).join('') + chipMoreBtnHtml('cat');
   const platVis = PIN_PLATFORM_CHIPS.slice(0, PC_CHIP_VISIBLE).map(p => _filterChipHtml('plat', p, p === currentPlatformFilter)).join('') + chipMoreBtnHtml('plat');
   document.querySelectorAll('.pc-chips-row .chips-group--category').forEach(g => { g.innerHTML = catVis; });
   document.querySelectorAll('.pc-chips-row .chips-group--platform').forEach(g => { g.innerHTML = platVis; });
@@ -695,7 +698,7 @@ function renderChipMorePopover() {
   if (!pop) return;
   let items, cells;
   if (_pinViewMode === 'category') {
-    items = PIN_CATEGORY_CHIPS.slice(PC_CHIP_VISIBLE);
+    items = PC_CAT_REST;
     const curCat = currentCategoryFilter || '전체';
     const lrStart = items.length % 2 === 0 ? items.length - 2 : items.length - 1;  // 마지막 행(2열) 시작 인덱스
     cells = items.map((c, i) => `<button type="button" class="chip-more-item${c === curCat ? ' active' : ''}${i >= lrStart ? ' chip-more-item--lastrow' : ''}" data-category-filter="${c}" onclick="pickChipMore('cat','${c}')">${catChipIconHtml(c)}<span>${c}</span></button>`).join('');
@@ -712,29 +715,45 @@ function toggleChipMorePopover(e) {
   if (!pop) return;
   if (pop.hidden) openChipMorePopover(); else closeChipMorePopover();
 }
+let _chipMoreMapLsnrs = [];   // 지도 이벤트 리스너 핸들(열릴 때 등록, 닫을 때 해제)
 function openChipMorePopover() {
   const pop = document.getElementById('chipMorePopover');
   if (!pop) return;
   renderChipMorePopover();
-  pop.hidden = false;   // 먼저 보이게 해 폭 측정
-  // 현재 모드의 '···' 버튼 아래, 우측 정렬(position:fixed라 pc-chips-row overflow 클립 탈출)
+  pop.hidden = false;
+  // 현재 모드의 '···' 버튼 기준 우측정렬: 박스 오른쪽 끝을 버튼 오른쪽 끝에 붙이고 왼쪽으로 펼침.
+  //  offsetWidth 측정 의존 대신 position:fixed + right로 직접 핀(측정 타이밍 무관·정확). left<8(화면밖) 방지 가드 유지.
   const grp = document.querySelector(`.pc-chips-row .chips-group--${_pinViewMode}`);
   const btn = grp ? grp.querySelector('.chip-more-btn') : null;
   if (btn) {
     const r = btn.getBoundingClientRect();
-    let left = r.right - pop.offsetWidth;
-    if (left < 8) left = 8;
+    const w = pop.offsetWidth || 280;
+    let rightPx = window.innerWidth - r.right;          // 박스 오른쪽 끝 = 버튼 오른쪽 끝
+    if (r.right - w < 8) rightPx = window.innerWidth - (8 + w);   // 왼쪽이 화면 밖이면 8px 안으로
+    pop.style.left = 'auto';
+    pop.style.right = rightPx + 'px';
     pop.style.top = (r.bottom + 8) + 'px';
-    pop.style.left = left + 'px';
   }
   document.querySelectorAll('.pc-chips-row .chip-more-btn').forEach(b => b.classList.add('open'));
   setTimeout(() => document.addEventListener('click', _closeChipMoreOutside), 0);
+  // 네이버 지도 캔버스 클릭/드래그/줌은 document로 전파 안 됨 → 지도 이벤트에도 닫기 걸기
+  try {
+    if (window.map && window.naver && naver.maps) {
+      ['click', 'dragstart', 'zoom_changed'].forEach(ev => {
+        _chipMoreMapLsnrs.push(naver.maps.Event.addListener(map, ev, closeChipMorePopover));
+      });
+    }
+  } catch (e) {}
 }
 function closeChipMorePopover() {
   const pop = document.getElementById('chipMorePopover');
   if (pop) pop.hidden = true;
   document.querySelectorAll('.pc-chips-row .chip-more-btn').forEach(b => b.classList.remove('open'));
   document.removeEventListener('click', _closeChipMoreOutside);
+  if (_chipMoreMapLsnrs.length) {
+    _chipMoreMapLsnrs.forEach(l => { try { naver.maps.Event.removeListener(l); } catch (e) {} });
+    _chipMoreMapLsnrs = [];
+  }
 }
 function _closeChipMoreOutside(e) {
   if (e.target.closest && (e.target.closest('#chipMorePopover') || e.target.closest('.chip-more-btn'))) return;
@@ -754,6 +773,7 @@ function applyPlatformFilter(value) {
 }
 // 세그먼트 토글: 보기 모드 전환 + 반대 필터 '전체' 리셋 + 칩 묶음 show/hide + 재렌더
 function setPinViewMode(mode) {
+  closeChipMorePopover();   // 토글 클릭 자체가 항상 '···' 팝오버를 닫음(같은 모드 재클릭·early-return 경로 포함해 맨 먼저)
   if (mode !== 'category' && mode !== 'platform') return;
   _pinViewMode = mode;
   if (mode === 'platform') { currentCategoryFilter = ''; updateCategoryChip(); updateCategoryChipActive(); }
@@ -761,7 +781,6 @@ function setPinViewMode(mode) {
   document.querySelectorAll('.pin-view-seg-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
   document.querySelectorAll('.chips-group--category').forEach(g => { g.hidden = (mode !== 'category'); });
   document.querySelectorAll('.chips-group--platform').forEach(g => { g.hidden = (mode !== 'platform'); });
-  closeChipMorePopover();   // 모드 전환 시 '···' 팝오버 닫기(다음 열 때 그 모드의 나머지로 갱신)
   invalidateActiveCache();
   renderAll();
 }

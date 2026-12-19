@@ -831,6 +831,8 @@ body.pc-myplaces-mode #mlItems .ml-card-bell { background: none; border: none; c
   box-shadow: 0 8px 24px rgba(0,0,0,0.14); padding: 6px;
   display: grid; grid-template-columns: 1fr 1fr; width: 280px; box-sizing: border-box;
 }
+/* ⚠️ display:grid(작성자 규칙)가 UA의 [hidden]{display:none}를 이겨 hidden=true로도 안 숨던 버그 → 명시적으로 숨김 */
+.chip-more-popover[hidden] { display: none; }
 .chip-more-item {
   display: flex; align-items: center; gap: 8px;
   padding: 11px 12px; border: 0; background: transparent; cursor: pointer;
