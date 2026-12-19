@@ -44,7 +44,7 @@ module.exports = async function handler(req, res) {
   const hasHeard = Object.prototype.hasOwnProperty.call(body, 'heardFrom');
   // 유입경로 화면 '노출' 로깅(퍼널): openHeardFrom 시 {heardShown:true} 핑 → 떴지만 미응답(이탈) 구분용
   const hasHeardShown = Object.prototype.hasOwnProperty.call(body, 'heardShown');
-  const HEARD_CODES = ['naver', 'threads', 'kakao', 'instagram', 'google', 'chatgpt', 'aiagent', 'daangn', 'referral', 'store', 'etc'];
+  const HEARD_CODES = ['naver', 'threads', 'kakao', 'instagram', 'google', 'daangn', 'muse', 'pickle', 'chatgpt', 'referral', 'store', 'etc'];
 
   let finalPlatform = '', finalId = '', finalEmail = '', finalImage = '', finalNick = '', finalHeard = '', finalHeardText = '';
   if (hasHeard) {

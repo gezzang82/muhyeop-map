@@ -7645,9 +7645,10 @@ function heardItems() {
     { code: 'kakao', label: '카카오', icon: 'image/heard_kakao_32.png' },
     { code: 'instagram', label: '인스타그램', icon: 'image/heard_instagram_32.png' },
     { code: 'google', label: '구글 검색', icon: 'image/heard_google_32.png', bordered: true },
-    { code: 'chatgpt', label: 'ChatGPT', iconSvg: '<span style="font-size:19px;line-height:1">✨</span>', bordered: true },
-    { code: 'aiagent', label: 'AI 비서', iconSvg: '<span style="font-size:19px;line-height:1">🤖</span>', bordered: true },
     { code: 'daangn', label: '당근', icon: 'image/heard_daangn_32.png', bordered: true },
+    { code: 'muse', label: 'Muse', icon: 'image/heard_muse_32.png' },
+    { code: 'pickle', label: '피클', icon: 'image/heard_pickle_32.png' },
+    { code: 'chatgpt', label: 'GPT', icon: 'image/heard_gpt_32.png' },
     { code: 'referral', label: '지인소개', icon: 'image/heard_referral_32.svg' },
     heardStoreCell(),
     { code: 'etc', label: '기타', icon: 'image/heard_etc_32.svg' }
