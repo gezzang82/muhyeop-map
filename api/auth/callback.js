@@ -51,6 +51,9 @@ async function ensureUsersTable(db) {
   try {
     await db.execute("ALTER TABLE users ADD COLUMN signup_source TEXT DEFAULT ''"); // 가입 유입경로
   } catch (e) {}
+  try {
+    await db.execute("ALTER TABLE users ADD COLUMN profile_image TEXT"); // OAuth/직접설정 프로필 사진
+  } catch (e) {}
 }
 
 // Apple 사용자 upsert(네이티브·웹 공용). provider='apple', sub 동일 → 같은 계정.
@@ -206,14 +209,17 @@ module.exports = async function handler(req, res) {
       // 닉네임: 사용자가 '내 정보'에서 바꾼 닉네임을 매 로그인마다 OAuth 닉으로 덮어쓰지 않도록 기존값 보존
       //  (기존 닉이 비어있을 때만 OAuth 닉으로 보정). 이메일도 OAuth가 빈 값(카카오 등)이면 기존 유지.
       finalNick = existing.rows[0].nickname || profile.nickname;
+      // 프로필 사진: 이용자가 직접 올렸거나 이미 OAuth로 받은 값이 있으면 보존, '비어있을 때만' OAuth 사진으로 백필.
+      //  (기존 회원도 다음 로그인에 자동으로 채워짐 — 수동 업로드는 덮어쓰지 않음)
+      const img = profile.profileImage || '';
       await db.execute({
-        sql: "UPDATE users SET nickname = CASE WHEN nickname IS NULL OR nickname = '' THEN ? ELSE nickname END, email = CASE WHEN ? = '' THEN email ELSE ? END WHERE id = ?",
-        args: [profile.nickname, profile.email || '', encField(profile.email || ''), userId]
+        sql: "UPDATE users SET nickname = CASE WHEN nickname IS NULL OR nickname = '' THEN ? ELSE nickname END, email = CASE WHEN ? = '' THEN email ELSE ? END, profile_image = CASE WHEN (profile_image IS NULL OR profile_image = '') AND ? <> '' THEN ? ELSE profile_image END WHERE id = ?",
+        args: [profile.nickname, profile.email || '', encField(profile.email || ''), img, img, userId]
       });
     } else {
       const inserted = await db.execute({
-        sql: 'INSERT INTO users (provider, provider_user_id, nickname, email, signup_source) VALUES (?, ?, ?, ?, ?)',
-        args: [stateData.provider, profile.providerUserId, profile.nickname, encField(profile.email), stateData.src || '']
+        sql: 'INSERT INTO users (provider, provider_user_id, nickname, email, signup_source, profile_image) VALUES (?, ?, ?, ?, ?, ?)',
+        args: [stateData.provider, profile.providerUserId, profile.nickname, encField(profile.email), stateData.src || '', profile.profileImage || '']
       });
       userId = Number(inserted.lastInsertRowid);
     }
