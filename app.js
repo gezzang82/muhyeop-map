@@ -124,6 +124,10 @@ function loadInitialData() {
 
 let currentChannelFilter = '전체';
 let currentCategoryFilter = ''; // '' = 전체 카테고리, 그 외 = 해당 카테고리만
+// 핀 보기 모드: 'category'(카테고리 컬러핀, 기본) | 'platform'(대표 플랫폼 뱃지핀). 세그먼트 토글로 전환.
+//  채널칩(블로그/클립 등)은 UI에서 제거됨(currentChannelFilter/filterChannel 로직은 재사용 대비 코드에 남김).
+let _pinViewMode = 'category';
+let currentPlatformFilter = '전체'; // '전체' = 전체 플랫폼, 그 외 = 해당 플랫폼 활성 매장만
 let pcTabActive = 'campaigns'; // 'campaigns' | 'report'
 
 let map;
@@ -346,6 +350,15 @@ const PLATFORM_COLORS = {
   '기타': '#666666'
 };
 
+// 플랫폼명(DB campaigns.platform, 한글) → 핀 에셋 slug. 활성 데이터 플랫폼 15종.
+//  매핑에 없는 플랫폼은 플랫폼 핀 대신 기존 카테고리 핀으로 폴백(getPlacePin).
+const PLATFORM_SLUG = {
+  '리뷰노트': 'reviewnote', '레뷰': 'revu', '강남맛집': 'gangnam', '디너의여왕': 'dinnerqueen',
+  '미블': 'mrblog', '아싸뷰': 'assaview', '포포몬': 'popomon', '포블로그': 'foblog',
+  '구구다스': 'gooddas', '오마이블로그': 'ohmyblog', '피클리': 'pickly', '링블': 'ringble',
+  '라미라미': 'ramirami', '놀러와': 'nollawa', '서울오빠': 'seouloba'
+};
+
 function getCategoryPin(cat, foodSubtype) {
   const p = pinParts(cat, foodSubtype);
   return `<svg class="map-pin-svg" width="34" height="34" viewBox="0 0 30 30" fill="none" xmlns="http://www.w3.org/2000/svg">`
@@ -392,8 +405,30 @@ function getPlacePin(place, selected) {
   //  타일 로드 대기가 없고, 마감된 즐겨찾기 매장(후기 없고 활성 없음)이 지름길에 걸려 컬러핀이 되던 것 방지(= 마감=회색핀).
   const active = hasActiveCampaign(place.id) || (!_favMode && currentChannelFilter === '전체' && place.hasReview === false);
   const fs = place.foodSubtype || '';
+  // 플랫폼 보기 모드: 활성 매장의 대표 플랫폼(마감 임박) 뱃지 핀. 에셋(PLATFORM_SLUG) 있을 때만.
+  //  캠페인 미로드(bbox 대기)로 플랫폼을 아직 못 구하면 카테고리 핀으로 폴백 → 로드 후 재렌더 시 플랫폼 핀으로 전환.
+  if (_pinViewMode === 'platform' && active) {
+    const plat = getPlacePlatform(place);
+    const slug = plat && PLATFORM_SLUG[plat];
+    if (slug) {
+      return selected
+        ? `<img class="map-pin-svg map-pin-plat-sel" src="image/pin_plat_${slug}_sel.png" width="48" height="48" alt="">`
+        : `<img class="map-pin-svg" src="image/pin_plat_${slug}.png" width="34" height="34" alt="">`;
+    }
+  }
   if (selected) return active ? getCategoryPinSelected(place.category, fs) : getGrayPinSelected(place.category, fs);
   return active ? getCategoryPin(place.category, fs) : getGrayPin(place.category, fs);
+}
+// 매장의 대표 플랫폼 1개 = 활성 캠페인 중 마감 임박(deadline 가장 이른 것; 상시/빈값은 Infinity라 맨 뒤). 활성 없으면 null.
+function getPlacePlatform(place) {
+  const act = getActiveCampaigns(place.id);
+  if (!act.length) return null;
+  let best = act[0], bestD = deadlineToUTC(best.deadline);
+  for (let i = 1; i < act.length; i++) {
+    const d = deadlineToUTC(act[i].deadline);
+    if (d < bestD) { bestD = d; best = act[i]; }
+  }
+  return best.platform;
 }
 // 추천 매장 핀 위 '👍 추천' 말풍선 배지(Figma 2477-66222, 그라데이션 애니메이션). recCount>0(지도 ?map=1/?id= 응답)일 때만.
 function recPinBadge(place) {
@@ -525,6 +560,12 @@ function matchesCategoryFilter(place) {
   if (!currentCategoryFilter) return true;
   return (place.category || '기타') === currentCategoryFilter;
 }
+// 플랫폼 필터(플랫폼 보기 모드): '전체'면 통과, 아니면 그 매장 활성 캠페인 중 해당 플랫폼이 있는 매장만.
+//  카테고리 필터와 독립적으로 AND(모드 전환 시 반대 필터는 '전체'로 리셋되므로 양쪽 상시 AND해도 중립).
+function matchesPlatformFilter(place) {
+  if (currentPlatformFilter === '전체') return true;
+  return getActiveCampaigns(place.id).some(c => c.platform === currentPlatformFilter);
+}
 // 매장명 키워드 필터 — 지역+키워드 검색("경주 순대국")에서 설정. 지도/사이드바가 이 키워드를 매장명에 포함한 매장만 표시.
 //  카테고리에 없는 메뉴/상호(순대국·노티드 등)를 지역과 함께 찾을 때 사용. 새 검색/카테고리칩 선택 시 해제.
 let _nameFilter = '';
@@ -578,7 +619,65 @@ function openCategoryFilter() {
 function applyCategoryFilter(value) {
   resetMapSearch();  // 칩스(카테고리) 누르면 검색 핀·FAB 제거 + 검색어 리셋
   currentCategoryFilter = (value === '전체') ? '' : value;
-  updateCategoryChip();
+  updateCategoryChip();        // (구) 드롭다운 트리거 칩 — 현재 미사용, 호출만 유지
+  updateCategoryChipActive();  // 인라인 카테고리 칩 active 갱신
+  renderAll();
+}
+
+// ===== 핀 보기 모드(세그먼트 토글) + 인라인 카테고리/플랫폼 칩 (Figma 2482:67959) =====
+const PIN_CATEGORY_CHIPS = ['전체','음식점','카페','뷰티','운동','헤어','문화','숙박/여가','안경/잡화','운세','사진관','반려동물','의류','자동차','꽃집','파티룸','기타'];
+const PIN_PLATFORM_CHIPS = ['전체','리뷰노트','강남맛집','디너의여왕','포포몬','레뷰','미블','서울오빠','포블로그','오마이블로그','아싸뷰','놀러와','링블','라미라미','구구다스','피클리'];
+
+// 카테고리 칩 아이콘 = 배경 원 없는 플랫 컬러 글리프(image/ic_cat_<slug>.png). '전체' 등 미매핑은 아이콘 없음.
+const CAT_ICON_SLUG = {
+  '음식점': 'food', '카페': 'cafe', '뷰티': 'beauty', '헤어': 'hair', '운동': 'fitness', '문화': 'culture',
+  '숙박/여가': 'hotel', '안경/잡화': 'bag', '운세': 'fortune', '사진관': 'camera', '반려동물': 'pet',
+  '의류': 'clothes', '자동차': 'car', '꽃집': 'flower', '파티룸': 'party', '기타': 'etc'
+};
+function catChipIconHtml(cat) {
+  const slug = CAT_ICON_SLUG[cat];
+  if (!slug) return '';
+  return `<img class="cat-chip-ic" src="image/ic_cat_${slug}.png" width="20" height="20" alt="">`;
+}
+function _filterChipHtml(kind, val, active) {
+  if (kind === 'cat') {
+    return `<button type="button" class="filter-chip${active ? ' active' : ''}" data-category-filter="${val}" onclick="applyCategoryFilter('${val}')">${catChipIconHtml(val)}${val}</button>`;
+  }
+  return `<button type="button" class="filter-chip${active ? ' active' : ''}" data-platform-filter="${val}" onclick="applyPlatformFilter('${val}')">${val}</button>`;
+}
+// PC/모바일 두 칩줄의 카테고리/플랫폼 칩을 채운다(단일 소스). 아이콘은 getCategoryPin 재사용이라 app.js 로드 후 실행.
+function buildFilterChips() {
+  const curCat = currentCategoryFilter || '전체';
+  const catHtml = PIN_CATEGORY_CHIPS.map(c => _filterChipHtml('cat', c, c === curCat)).join('');
+  const platHtml = PIN_PLATFORM_CHIPS.map(p => _filterChipHtml('plat', p, p === currentPlatformFilter)).join('');
+  document.querySelectorAll('.chips-group--category').forEach(g => { g.innerHTML = catHtml; });
+  document.querySelectorAll('.chips-group--platform').forEach(g => { g.innerHTML = platHtml; });
+}
+function updateCategoryChipActive() {
+  const cur = currentCategoryFilter || '전체';
+  document.querySelectorAll('.filter-chip[data-category-filter]').forEach(b => b.classList.toggle('active', b.dataset.categoryFilter === cur));
+}
+function updatePlatformChipActive() {
+  document.querySelectorAll('.filter-chip[data-platform-filter]').forEach(b => b.classList.toggle('active', b.dataset.platformFilter === currentPlatformFilter));
+}
+// 플랫폼 칩 선택 → 그 플랫폼 활성 매장만 (카테고리 필터의 플랫폼 버전)
+function applyPlatformFilter(value) {
+  resetMapSearch();
+  currentPlatformFilter = value;  // '전체' 또는 플랫폼명
+  updatePlatformChipActive();
+  invalidateActiveCache();
+  renderAll();
+}
+// 세그먼트 토글: 보기 모드 전환 + 반대 필터 '전체' 리셋 + 칩 묶음 show/hide + 재렌더
+function setPinViewMode(mode) {
+  if (mode !== 'category' && mode !== 'platform') return;
+  _pinViewMode = mode;
+  if (mode === 'platform') { currentCategoryFilter = ''; updateCategoryChip(); updateCategoryChipActive(); }
+  else { currentPlatformFilter = '전체'; updatePlatformChipActive(); }
+  document.querySelectorAll('.pin-view-seg-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+  document.querySelectorAll('.chips-group--category').forEach(g => { g.hidden = (mode !== 'category'); });
+  document.querySelectorAll('.chips-group--platform').forEach(g => { g.hidden = (mode !== 'platform'); });
+  invalidateActiveCache();
   renderAll();
 }
 
@@ -1320,7 +1419,7 @@ function renderMarkers() {
   const visiblePlaces = (_favMode)
     ? (currentUser ? places.filter(place => !place.hidden && isFavorited(place.id)) : [])
     : places.filter(place => !place.hidden && inView(place.lat, place.lng) &&
-        matchesCategoryFilter(place) && matchesNameFilter(place) && matchesRegionFilter(place) && matchesSearchCatFilter(place) &&
+        matchesCategoryFilter(place) && matchesPlatformFilter(place) && matchesNameFilter(place) && matchesRegionFilter(place) && matchesSearchCatFilter(place) &&
         (!filtering || hasActiveCampaign(place.id)));
 
   // 지도 이동/줌이 멈출 때 뷰포트 기준 재렌더 (리스너 1회, 디바운스). 회색핀 임계 처리도 여기서 같이 됨.
@@ -2717,7 +2816,7 @@ function renderSidebar() {
 
   // 마감임박순: 장소별 활성 캠페인 중 가장 이른 마감일 오름차순(상시=Infinity는 맨 아래).
   // 마감일 동률이면 세션마다 무작위로 섞어 노출(같은 플랫폼 배치가 뭉치지 않게, 고정 편중 방지).
-  const activePlaces = visiblePlaces.filter(p => hasActiveCampaign(p.id) && matchesCategoryFilter(p) && matchesNameFilter(p) && matchesRegionFilter(p) && matchesSearchCatFilter(p));
+  const activePlaces = visiblePlaces.filter(p => hasActiveCampaign(p.id) && matchesCategoryFilter(p) && matchesPlatformFilter(p) && matchesNameFilter(p) && matchesRegionFilter(p) && matchesSearchCatFilter(p));
   // 가장 이른 마감일을 장소별로 1회만 계산(메모) → sort 비교마다 재계산(O(N log N)회) 방지.
   const _ed = new Map();
   for (const p of activePlaces) _ed.set(p.id, earliestDeadlineOf(p));
@@ -3300,7 +3399,7 @@ async function tryRegionCategorySearch(query) {
             _regionFilter = regionMatchKey(it);  // 행정구역 밖(뷰포트에 걸친 인접 지역) 핀 제외
             _nameFilter = '';
             currentCategoryFilter = '';  // 카테고리 칩 = 전체
-            updateCategoryChip();
+            updateCategoryChip(); updateCategoryChipActive();
             map.setCenter(new naver.maps.LatLng(y, x));
             map.setZoom(z);
             renderAll();
@@ -3346,7 +3445,7 @@ async function tryRegionNameKeyword(query) {
   _nameFilter = keyword;
   _regionFilter = regionMatchKey(geo);                 // 행정구역 밖(뷰포트에 걸친 인접 지역) 핀 제외
   currentCategoryFilter = '';                          // 이름필터 모드에선 카테고리 필터 해제(혼선 방지)
-  updateCategoryChip();
+  updateCategoryChip(); updateCategoryChipActive();
   clearSearchPin();
   const z = regionExtentZoom(geo);
   map.setCenter(new naver.maps.LatLng(parseFloat(geo.y), parseFloat(geo.x)));
@@ -9506,6 +9605,7 @@ function initSidebarHover() {
   });
   list.addEventListener('mouseleave', clearHoverPin);
 }
+document.addEventListener('DOMContentLoaded', buildFilterChips);
 document.addEventListener('DOMContentLoaded', setupClearButtons);
 document.addEventListener('DOMContentLoaded', initMapSearchReset);
 document.addEventListener('DOMContentLoaded', initSidebarHover);
