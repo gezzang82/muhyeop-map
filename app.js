@@ -2536,7 +2536,7 @@ function sidebarItemHtml(place) {
       ? `<a class="sb-apply" href="${String(c.link).replace(/"/g, '%22')}" onclick="event.stopPropagation(); openExternal(this.href); return false;">신청<span class="sb-apply-arrow" aria-hidden="true">›</span></a>`
       : '';
     return `
-      <div class="sb-campaign">
+      <div class="sb-campaign${applyHtml ? ' has-apply' : ''}">
         <span class="sb-platform-tag" style="background:${color}29;color:${color}">${c.platform}</span>
         <span class="sb-content">${c.content}</span>
         ${ddayHtml}
@@ -4426,7 +4426,7 @@ function renderFavSidebar(list, countEl) {
   });
   // 운영자(개짜장) 미리보기 한정: 즐겨찾기 상단에 AI 비서 신청 안내 배너(테스트 단계).
   const guideHtml = isOperator()
-    ? `<div class="fav-ai-guide"><span class="fav-ai-guide-ic" aria-hidden="true">✨</span><span class="fav-ai-guide-txt">AI 비서(피클·뮤즈)에게 <b>“무협맵 즐겨찾기 신청해줘”</b>라고 해보세요 — 한 번에 신청돼요</span></div>`
+    ? `<div class="fav-ai-guide"><span class="fav-ai-guide-dot" aria-hidden="true">•</span><span class="fav-ai-guide-txt">✨ AI 비서(피클·뮤즈)에게 <b>“무협맵 즐겨찾기 신청해줘”</b>라고 해보세요 — 한 번에 신청돼요</span></div>`
     : '';
   list.innerHTML = guideHtml + favPlaces.map(sidebarItemHtml).join('');
   updateSidebarListFade();
