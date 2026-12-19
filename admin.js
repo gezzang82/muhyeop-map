@@ -1902,7 +1902,7 @@ function signupSrcLabel(src) {
   return escHtml(SIGNUP_SRC_LABELS[src] || src);
 }
 // 유입경로 질문(어떻게 알게 되셨어요?) 응답 라벨
-const HEARD_FROM_LABELS = { naver: '네이버', threads: '스레드', kakao: '카카오', instagram: '인스타', google: '구글', daangn: '당근', referral: '지인소개', store: '스토어', etc: '기타' };
+const HEARD_FROM_LABELS = { naver: '네이버', threads: '스레드', kakao: '카카오', instagram: '인스타', google: '구글', chatgpt: 'ChatGPT', aiagent: 'AI 비서', daangn: '당근', referral: '지인소개', store: '스토어', etc: '기타' };
 // 어드민 '유입경로' 표기 = 직접 물어본 자가응답(heard_from)을 기준(메인).
 //  heard_from 없으면(구회원·미응답) 링크 기반 signup_source로 폴백(흐린 색), 둘 다 없으면 '-'.
 function inflowLabel(u) {
