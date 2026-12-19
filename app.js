@@ -1729,7 +1729,7 @@ async function loadRecommend(place) {
 function recAvatarsHtml(avatars, count) {
   const list = (Array.isArray(avatars) && avatars.length) ? avatars.slice(0, 3)
     : Array.from({ length: Math.max(1, Math.min(3, count || 1)) }, () => null);
-  const s = list.map(src => `<span class="rc-ava"><img src="${src || 'image/img_profile_login.png?v=2'}" alt=""></span>`).join('');
+  const s = list.map(src => `<span class="rc-ava"><img src="${src || 'image/img_profile_login.png?v=2'}" alt="" onerror="this.onerror=null;this.src='image/img_profile_login.png?v=2'"></span>`).join('');
   return `<span class="rc-avas">${s}</span>`;
 }
 // 추천 CTA(추천 전) — Figma 2368:75553: 👍 이 매장을 추천해요 + 꺽쇠(검정·Regular)
@@ -6115,7 +6115,7 @@ function seoichuPostHtml(p) {
   const cnt = Number(p.commentCount != null ? p.commentCount : (p.comments ? p.comments.length : 0)) || 0;
   return `<div class="cm-sc-post" data-post-id="${p.id}">
     <div class="cm-sc-head">
-      <span class="cm-sc-avatar"><img src="${rvEsc(avatar)}" alt="" width="40" height="40"></span>
+      <span class="cm-sc-avatar"><img src="${rvEsc(avatar)}" alt="" width="40" height="40" onerror="this.onerror=null;this.src='image/img_profile_login.png?v=2'"></span>
       <div class="cm-sc-head-text">
         <div class="cm-sc-nick-row"><span class="cm-sc-nick">${rvEsc(p.nickname)}</span>${trashBtn}</div>
         <div class="cm-sc-linkrow"><img class="cm-sc-plat" src="${snsIconSrc(p.urlPlatform)}" width="12" height="12" alt=""><span class="cm-sc-linktext">${rvEsc(snsLinkText(p.urlPlatform, p.urlId))}</span></div>
@@ -6150,7 +6150,7 @@ function seoichuCommentItemHtml(c) {
     : '';
   return `<div class="cm-sc-comment" data-cid="${c.id}">
     <div class="cm-sc-cmt-top">
-      <span class="cm-sc-cmt-avatar"><img src="${rvEsc(avatar)}" alt="" width="20" height="20"></span>
+      <span class="cm-sc-cmt-avatar"><img src="${rvEsc(avatar)}" alt="" width="20" height="20" onerror="this.onerror=null;this.src='image/img_profile_login.png?v=2'"></span>
       <div class="cm-sc-cmt-nickrow"><span class="cm-sc-cmt-nick">${rvEsc(c.nickname)}</span>${trash}<span class="cm-sc-cmt-time">${cmTimeAgo(c.createdAt)}</span></div>
     </div>
     <p class="cm-sc-cmt-text">${rvEsc(c.content)}</p>
