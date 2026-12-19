@@ -2533,7 +2533,7 @@ function sidebarItemHtml(place) {
     const dl = getDeadlineText(c.deadline);
     const ddayHtml = dl ? `<span class="sb-dday ${dl.urgent ? 'urgent' : ''}">${dl.text}</span>` : '';
     const applyHtml = (showApply && c.link)
-      ? `<a class="sb-apply" href="${String(c.link).replace(/"/g, '%22')}" onclick="event.stopPropagation(); openExternal(this.href); return false;">신청<span class="sb-apply-arrow" aria-hidden="true">›</span></a>`
+      ? `<a class="sb-apply" href="${String(c.link).replace(/"/g, '%22')}" onclick="event.stopPropagation(); openExternal(this.href); return false;">신청<svg class="sb-apply-arrow" width="6" height="10" viewBox="0 0 6 10" fill="none" aria-hidden="true"><path d="M1 1L5 5L1 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>`
       : '';
     return `
       <div class="sb-campaign${applyHtml ? ' has-apply' : ''}">

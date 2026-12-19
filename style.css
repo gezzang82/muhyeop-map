@@ -1484,10 +1484,10 @@ body.pc-reportissue-mode #reportOverlay .btn-next {
 /* 즐겨찾기 '신청 ›' 인라인 CTA(운영자 미리보기) — 원본 플랫폼 신청 페이지로 이동 */
 .sb-apply {
   font-size: 14px; font-weight: 500; color: #777;
-  display: flex; align-items: center; gap: 1px; flex-shrink: 0;
+  display: flex; align-items: center; gap: 3px; flex-shrink: 0;
   white-space: nowrap; text-decoration: none; padding: 2px 0 2px 4px;
 }
-.sb-apply-arrow { font-size: 16px; line-height: 1; }
+.sb-apply-arrow { width: 6px; height: 10px; display: block; flex-shrink: 0; }
 /* 신청 있는 행: 내용은 hug(말줄임), D-day는 내용 바로 뒤, 신청은 우측 끝 */
 .sb-campaign.has-apply .sb-content { flex: 0 1 auto; }
 .sb-campaign.has-apply .sb-apply { margin-left: auto; }
