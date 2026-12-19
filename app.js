@@ -2525,15 +2525,22 @@ function sidebarItemHtml(place) {
     CHANNEL_ICONS[ch] ? `<img src="${CHANNEL_ICONS[ch]}" width="20" height="20" alt="${ch}">` : ''
   ).join('');
   // 캠페인 행들
+  // 즐겨찾기 모드 + 운영자(개짜장) 미리보기 한정: 각 협찬 행에 '신청 ›'(원본 플랫폼 신청 페이지로 바로 이동).
+  //  AI 비서가 즐겨찾기 화면을 읽을 때 신청 링크를 행마다 명확히 집게 하는 목적(테스트 단계라 운영자만).
+  const showApply = _favMode && isOperator();
   const campaignsHtml = active.map(c => {
     const color = getPlatformColor(c.platform);
     const dl = getDeadlineText(c.deadline);
     const ddayHtml = dl ? `<span class="sb-dday ${dl.urgent ? 'urgent' : ''}">${dl.text}</span>` : '';
+    const applyHtml = (showApply && c.link)
+      ? `<a class="sb-apply" href="${String(c.link).replace(/"/g, '%22')}" onclick="event.stopPropagation(); openExternal(this.href); return false;">신청<span class="sb-apply-arrow" aria-hidden="true">›</span></a>`
+      : '';
     return `
       <div class="sb-campaign">
         <span class="sb-platform-tag" style="background:${color}29;color:${color}">${c.platform}</span>
         <span class="sb-content">${c.content}</span>
         ${ddayHtml}
+        ${applyHtml}
       </div>`;
   }).join('');
   // 활성 캠페인 없는 즐겨찾기 매장 → '모집 없음'
@@ -4417,7 +4424,11 @@ function renderFavSidebar(list, countEl) {
     if (da !== db) return da - db;
     return placeShuffleKey(a.id) - placeShuffleKey(b.id);
   });
-  list.innerHTML = favPlaces.map(sidebarItemHtml).join('');
+  // 운영자(개짜장) 미리보기 한정: 즐겨찾기 상단에 AI 비서 신청 안내 배너(테스트 단계).
+  const guideHtml = isOperator()
+    ? `<div class="fav-ai-guide"><span class="fav-ai-guide-ic" aria-hidden="true">✨</span><span class="fav-ai-guide-txt">AI 비서(피클·뮤즈)에게 <b>“무협맵 즐겨찾기 신청해줘”</b>라고 해보세요 — 한 번에 신청돼요</span></div>`
+    : '';
+  list.innerHTML = guideHtml + favPlaces.map(sidebarItemHtml).join('');
   updateSidebarListFade();
 }
 
