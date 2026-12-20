@@ -2,148 +2,612 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<title>무협맵 스타일가이드</title>
-<link rel="stylesheet" href="style.css">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>무협맵 디자인 시스템</title>
+<!-- ⚠️ 실제 프로덕션 스타일을 그대로 import → 컴포넌트가 라이브와 1:1로 렌더됨. style.css 재정의 금지. -->
+<link rel="stylesheet" href="style.css?v=329">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
-  /* ===== 가이드 페이지 전용 레이아웃 (sg- 접두사로 실제 클래스와 충돌 방지) ===== */
-  body { margin: 0; background: #fafafa; font-family: 'Pretendard', sans-serif; }
-  .sg-wrap { max-width: 960px; margin: 0 auto; padding: 40px 24px 120px; }
-  .sg-title { font-size: 28px; font-weight: 700; margin: 0 0 4px; }
-  .sg-desc { color: #777; font-size: 14px; margin: 0 0 40px; }
-  .sg-section { margin-bottom: 56px; }
-  .sg-section h2 { font-size: 18px; font-weight: 700; border-bottom: 2px solid #1a1a1a; padding-bottom: 8px; margin-bottom: 20px; }
-  .sg-row { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; margin-bottom: 16px; }
-  .sg-item { background: white; border: 1px solid #eee; border-radius: 8px; padding: 16px; }
-  .sg-item-label { font-size: 12px; color: #999; margin-bottom: 10px; font-family: monospace; }
-  .sg-note { font-size: 13px; color: #E82A2D; background: #fff5f5; border: 1px solid #ffd9d9; border-radius: 6px; padding: 8px 12px; margin-top: 8px; }
-  .sg-modal-demo { width: 320px; border: 1px solid #eee; border-radius: 8px; overflow: hidden; background: white; }
-  .sg-modal-demo .modal-header,
-  .sg-modal-demo .modal-scroll-header,
-  .sg-modal-demo .modal-sticky-header { position: relative; }
-  .sg-modal-demo .modal-body { padding: 24px 20px; }
+  /* ===== 스타일가이드 전용 레이아웃 (sg- 접두사로 실제 클래스와 충돌 방지) =====
+     여기에는 '가이드 페이지의 뼈대'만 둔다. 컴포넌트 비주얼은 전부 style.css가 그린다. */
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f4f5f7; font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif; color: #111; -webkit-font-smoothing: antialiased; }
+  .sg-shell { display: flex; align-items: flex-start; }
+
+  /* 좌측 고정 네비 */
+  .sg-nav { position: sticky; top: 0; width: 220px; height: 100vh; overflow-y: auto; flex-shrink: 0;
+    background: #111; color: #fff; padding: 24px 0; }
+  .sg-nav-brand { font-size: 17px; font-weight: 800; padding: 0 22px 18px; letter-spacing: -0.02em; }
+  .sg-nav-brand small { display: block; font-size: 11px; font-weight: 500; color: #888; margin-top: 3px; letter-spacing: 0; }
+  .sg-nav a { display: block; padding: 8px 22px; color: #bbb; text-decoration: none; font-size: 13.5px; transition: all .12s; border-left: 3px solid transparent; }
+  .sg-nav a:hover { color: #fff; background: rgba(255,255,255,0.05); }
+  .sg-nav a.sg-nav-group { color: #e82a2d; font-weight: 700; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; margin-top: 16px; pointer-events: none; }
+
+  /* 콘텐츠 */
+  .sg-main { flex: 1; min-width: 0; max-width: 1100px; padding: 40px 48px 160px; }
+  .sg-title { font-size: 30px; font-weight: 800; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .sg-lead { color: #777; font-size: 14px; margin: 0 0 8px; line-height: 1.6; }
+  .sg-lead code { background: #eceef1; padding: 1px 6px; border-radius: 5px; font-size: 12.5px; }
+
+  .sg-sec { margin-top: 64px; scroll-margin-top: 20px; }
+  .sg-sec > h2 { font-size: 21px; font-weight: 800; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sg-sec > .sg-sechint { color: #999; font-size: 13px; margin: 0 0 22px; line-height: 1.5; }
+
+  .sg-block { background: #fff; border: 1px solid #e7e9ee; border-radius: 14px; padding: 22px; margin-bottom: 18px; }
+  .sg-block-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+  .sg-block-title { font-size: 15px; font-weight: 700; }
+  .sg-tag { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: #e8306a; background: #fdeef3; border: 1px solid #fad3e0; border-radius: 6px; padding: 2px 7px; }
+  .sg-usage { font-size: 12.5px; color: #8a8f99; margin-top: 2px; }
+
+  .sg-demo { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+  .sg-demo--map { background: #e9eef3 url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="none" stroke="%23d5dbe2" stroke-width="1"/></svg>'); border-radius: 12px; padding: 24px; }
+  .sg-demo--dark { background: #2b2f36; border-radius: 12px; padding: 24px; }
+
+  .sg-cap { font-size: 11px; color: #9aa0a9; margin-top: 8px; text-align: center; font-family: ui-monospace, monospace; }
+  .sg-tile { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+
+  /* 색 스와치 */
+  .sg-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 12px; }
+  .sg-sw { border: 1px solid #eceef1; border-radius: 10px; overflow: hidden; background: #fff; }
+  .sg-sw-chip { height: 56px; }
+  .sg-sw-meta { padding: 7px 9px; }
+  .sg-sw-name { font-size: 12px; font-weight: 600; line-height: 1.3; }
+  .sg-sw-hex { font-size: 11px; color: #9aa0a9; font-family: ui-monospace, monospace; text-transform: uppercase; }
+
+  /* 타이포/간격 샘플 */
+  .sg-type-row { display: flex; align-items: baseline; gap: 16px; padding: 10px 0; border-bottom: 1px dashed #edeff2; }
+  .sg-type-row:last-child { border-bottom: 0; }
+  .sg-type-meta { width: 180px; flex-shrink: 0; font-size: 11.5px; color: #9aa0a9; font-family: ui-monospace, monospace; }
+  .sg-radius-row { display: flex; flex-wrap: wrap; gap: 16px; }
+  .sg-radius-box { width: 92px; height: 72px; background: #fdeef3; border: 1.5px solid #e82a2d; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px; font-size: 11px; color: #e82a2d; font-family: ui-monospace, monospace; }
+
+  /* 폰 프레임 (모바일 전용 컴포넌트용) */
+  .sg-phone { width: 300px; background: #fff; border: 8px solid #1b1d22; border-radius: 34px; overflow: hidden; box-shadow: 0 10px 34px rgba(0,0,0,0.18); position: relative; }
+  .sg-phone-screen { position: relative; height: 150px; background: #e9eef3; }
+  .sg-phone-note { font-size: 12px; color: #a9663d; background: #fff6ee; border: 1px solid #f3dcc4; border-radius: 7px; padding: 8px 11px; margin-bottom: 14px; line-height: 1.5; }
+  .sg-phone-note b { color: #8a4e23; }
+
+  /* ===== 모바일 전용(@media hover:none and pointer:coarse) 컴포넌트 데스크톱 미리보기 =====
+     GNB·바텀시트는 비주얼 전체가 미디어쿼리 안에 있어 데스크톱에선 안 보임.
+     아래는 style.css의 해당 미디어쿼리 규칙을 '미리보기용으로 미러'한 것 — 폰 프레임(.sg-ua) 안에서만 적용.
+     ⚠️ 비주얼 수정 금지, 원본(style.css @media) 변경 시 동기화 필요. 실측 검증은 Playwright 모바일 에뮬레이션으로. */
+  .sg-ua .gnb { display: flex; position: relative; left: auto; right: auto; bottom: auto; height: 60px;
+    padding-bottom: 0; background: #fff; border-top: 1px solid #eee; align-items: stretch; }
+  .sg-ua .gnb-tab { flex: 1 1 0; min-width: 0; background: none; border: none; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    font-family: 'Pretendard', sans-serif; font-size: 11px; font-weight: 500; color: #777; padding: 0; }
+  .sg-ua .gnb-tab .gnb-ico { width: 32px; height: 32px; background-repeat: no-repeat; background-position: center; background-size: auto; position: relative; }
+  .sg-ua .gnb-tab .gnb-label { line-height: 1; letter-spacing: -0.02em; }
+  .sg-ua .gnb-tab.active { color: #111; font-weight: 700; }
+  .sg-ua .gnb-dot { position: absolute; top: 1px; right: 2px; width: 4px; height: 4px; border-radius: 50%; background: #e82a2d; box-shadow: 0 0 0 1px #fff; }
+  .sg-ua .gnb-tab[data-tab="home"] .gnb-ico { background-image: url(image/ic_gnb_home.svg); }
+  .sg-ua .gnb-tab[data-tab="home"].active .gnb-ico { background-image: url(image/ic_gnb_home_on.svg); }
+  .sg-ua .gnb-tab[data-tab="places"] .gnb-ico { background-image: url(image/ic_gnb_place.svg); }
+  .sg-ua .gnb-tab[data-tab="places"].active .gnb-ico { background-image: url(image/ic_gnb_place_on.svg); }
+  .sg-ua .gnb-tab[data-tab="favorites"] .gnb-ico { background-image: url(image/ic_gnb_fav.svg); }
+  .sg-ua .gnb-tab[data-tab="favorites"].active .gnb-ico { background-image: url(image/ic_gnb_fav_on.svg); }
+  .sg-ua .gnb-tab[data-tab="community"] .gnb-ico { background-image: url(image/ic_gnb_community.svg); }
+  .sg-ua .gnb-tab[data-tab="community"].active .gnb-ico { background-image: url(image/ic_gnb_community_on.svg); }
+  .sg-ua .gnb-tab[data-tab="my"] .gnb-ico { background-image: url(image/ic_gnb_my.svg); }
+  .sg-ua .gnb-tab[data-tab="my"].active .gnb-ico { background-image: url(image/ic_gnb_my_on.svg); }
+  /* 바텀시트: 폰 화면 안에서 상대배치로 미러 */
+  .sg-ua .mobile-sheet { display: flex; flex-direction: column; position: absolute; bottom: 0; left: 0; right: 0;
+    transform: none; background: #fff; border-radius: 16px 16px 0 0; box-shadow: 0 -4px 8px rgba(0,0,0,0.08); }
+
+  /* 토스트 미리보기(원래 position:fixed라 데모용으로 relative) */
+  .sg-toast-stage { position: relative; height: 70px; display: flex; align-items: center; justify-content: center; }
+  .sg-toast-stage .toast { position: static; transform: none; opacity: 1; }
+  @media (max-width: 760px) { .sg-nav { display: none; } .sg-main { padding: 24px 16px 120px; } }
 </style>
 </head>
 <body>
-<div class="sg-wrap">
-  <h1 class="sg-title">무협맵 스타일가이드</h1>
-  <p class="sg-desc">반복 사용되는 UI 패턴을 한 곳에 모아둔 정적 참조 페이지입니다. style.css를 그대로 불러오므로 실제 화면과 항상 동기화됩니다. 새 모달/필드를 추가하거나 기존 패턴을 수정할 때 여기서 먼저 확인하세요.</p>
+<div class="sg-shell">
+  <!-- 좌측 네비 -->
+  <nav class="sg-nav">
+    <div class="sg-nav-brand">무협맵 DS<small>Design System Reference</small></div>
+    <a class="sg-nav-group">Foundations</a>
+    <a href="#colors">Colors</a>
+    <a href="#typography">Typography</a>
+    <a href="#spacing">Spacing & Radius</a>
+    <a class="sg-nav-group">Header / 공통</a>
+    <a href="#header-pc">PC 칩 줄 + 레일</a>
+    <a href="#header-mobile">모바일 검색바 + 칩</a>
+    <a class="sg-nav-group">Components</a>
+    <a href="#buttons">Button</a>
+    <a href="#chips">Filter Chip</a>
+    <a href="#segment">Segment Toggle</a>
+    <a href="#more">'···' 더보기 + 팝오버</a>
+    <a href="#pins">지도 핀</a>
+    <a href="#gnb">GNB</a>
+    <a href="#badge">Badge (D-day)</a>
+    <a href="#input">Input / Search</a>
+    <a href="#card">Card (매장 리스트)</a>
+    <a href="#sheet">Bottom Sheet</a>
+    <a href="#toast">Toast</a>
+    <a href="#coach">코치마크</a>
+    <a href="#live">라이브 캐릭터</a>
+  </nav>
 
-  <!-- ===================== 모달 타이틀 ===================== -->
-  <div class="sg-section">
-    <h2>모달 타이틀</h2>
-    <p class="sg-note">데스크탑: 정적 .modal-header만 사용 (26px → PC 모드에서 18px/600 override). 모바일: .modal-header는 JS로 숨기고, 본문과 함께 스크롤되는 .modal-scroll-header(26px/500)를 대신 사용. 스크롤 시 .modal-sticky-header(18px)가 상단에 고정 노출됨. 이 3개가 한 세트로 항상 같이 다녀야 함 — 신고하기에서 한 번 빠뜨려서 타이틀 크기가 어긋난 적 있음.</p>
-    <div class="sg-row">
-      <div class="sg-item">
-        <div class="sg-item-label">.modal-header h2 (데스크탑 기본 / PC모드 X)</div>
-        <div class="sg-modal-demo"><div class="modal-header" style="padding:24px 20px;"><h2>협찬 제보하기</h2></div></div>
-      </div>
-      <div class="sg-item">
-        <div class="sg-item-label">.modal-scroll-header h2 (모바일 본문 내 타이틀)</div>
-        <div class="sg-modal-demo"><div class="modal-body" style="padding:24px 20px;"><div class="modal-scroll-header"><h2>협찬 제보하기</h2><div class="step-dots"><span class="step-dot active">1</span><span class="step-dot-sep"></span><span class="step-dot">2</span></div></div></div></div>
-      </div>
-      <div class="sg-item">
-        <div class="sg-item-label">.modal-sticky-header (모바일 스크롤 시 고정)</div>
-        <div class="sg-modal-demo"><div class="modal-sticky-header show" style="position:relative;"><span>협찬 제보하기</span></div></div>
-      </div>
-    </div>
-  </div>
+  <main class="sg-main">
+    <h1 class="sg-title">무협맵 디자인 시스템</h1>
+    <p class="sg-lead">반복 사용하는 UI 패턴을 한곳에 모은 정적 레퍼런스입니다. 실제 <code>style.css</code>를 그대로 import하므로 <b>코드가 바뀌면 여기도 자동 반영</b>됩니다(1:1). 마크업·클래스는 <code>index.html</code>/<code>app.js</code>에서 실제 쓰는 그대로 가져왔습니다.</p>
+    <p class="sg-lead">⚠️ GNB·바텀시트 등 <code>@media (hover:none) and (pointer:coarse)</code>로 걸린 <b>모바일 전용</b> 컴포넌트는 실기기/에뮬레이션에서만 활성화됩니다(데스크톱 미리보기는 해당 미디어쿼리 규칙을 폰 프레임 안으로 미러).</p>
 
-  <!-- ===================== 폼 필드 ===================== -->
-  <div class="sg-section">
-    <h2>폼 필드</h2>
-    <p class="sg-note">텍스트 input/textarea는 모바일에서 줌 방지를 위해 16px로 강제 고정됨. .custom-select-trigger는 div라서 그 규칙이 안 먹기 때문에 모바일 전용으로 16px를 별도 지정해놨음 — 안 그러면 셀렉트만 18px(PC 기준)로 커보임.</p>
-    <div class="sg-row">
-      <div class="sg-item" style="width:280px;">
-        <div class="sg-item-label">.form-group label / input</div>
-        <div class="form-group">
-          <label>매장명 <span class="required">*</span></label>
-          <input type="text" placeholder="예) 스타OO 강남점">
-        </div>
-      </div>
-      <div class="sg-item" style="width:280px;">
-        <div class="sg-item-label">.custom-select-trigger (바텀시트 트리거)</div>
-        <div class="form-group">
-          <label>플랫폼 <span class="required">*</span></label>
-          <div class="custom-select-trigger"><span class="custom-select-value">선택하세요</span></div>
-        </div>
-      </div>
-      <div class="sg-item" style="width:280px;">
-        <div class="sg-item-label">.form-group textarea</div>
-        <div class="form-group">
-          <label>상세 내용 <span class="hint">(선택)</span></label>
-          <textarea placeholder="내용을 입력해주세요" rows="3"></textarea>
-        </div>
-      </div>
-    </div>
-    <div class="sg-row">
-      <div class="sg-item" style="width:280px;">
-        <div class="sg-item-label">오류 상태: .input-error + .field-error-msg.show</div>
-        <div class="form-group">
-          <label>신고할 협찬 <span class="required">*</span></label>
-          <input type="text" class="input-error" placeholder="매장명으로 검색">
-          <span class="field-error-msg show">신고할 협찬을 선택해주세요.</span>
-        </div>
-      </div>
-      <div class="sg-item" style="width:280px;">
-        <div class="sg-item-label">오류 상태: 커스텀 셀렉트</div>
-        <div class="form-group">
-          <label>신고 이유 <span class="required">*</span></label>
-          <div class="custom-select-trigger input-error"><span class="custom-select-value">선택하세요</span></div>
-          <span class="field-error-msg show">신고 이유를 선택해주세요.</span>
-        </div>
-      </div>
-    </div>
-  </div>
+    <!-- =================== FOUNDATIONS =================== -->
+    <section class="sg-sec" id="colors">
+      <h2>Colors</h2>
+      <p class="sg-sechint">브랜드 레드 + 그레이 스케일 + 카테고리 16색(<code>CATEGORY_PINS</code>) + 플랫폼 15색(<code>PLATFORM_COLORS</code>).</p>
 
-  <!-- ===================== 버튼 ===================== -->
-  <div class="sg-section">
-    <h2>버튼</h2>
-    <div class="sg-row">
-      <div class="sg-item"><div class="sg-item-label">.btn-cancel + .btn-next (모달 푸터, 항상 한 쌍)</div>
-        <div style="display:flex; gap:8px; width:280px;"><button class="btn-cancel">취소</button><button class="btn-next">제출하기</button></div>
+      <div class="sg-block">
+        <div class="sg-block-head"><div class="sg-block-title">Brand & Grayscale</div><span class="sg-tag">--brand #e82a2d</span></div>
+        <div class="sg-swatches" id="swBrand"></div>
       </div>
-    </div>
-  </div>
+      <div class="sg-block">
+        <div class="sg-block-head"><div class="sg-block-title">카테고리 16색</div><span class="sg-tag">CATEGORY_PINS[cat].color</span></div>
+        <div class="sg-swatches" id="swCategory"></div>
+      </div>
+      <div class="sg-block">
+        <div class="sg-block-head"><div class="sg-block-title">플랫폼 15색</div><span class="sg-tag">PLATFORM_COLORS[platform]</span></div>
+        <div class="sg-swatches" id="swPlatform"></div>
+      </div>
+    </section>
 
-  <!-- ===================== 칩 / 필터 ===================== -->
-  <div class="sg-section">
-    <h2>칩 / 필터</h2>
-    <div class="sg-row">
-      <div class="sg-item"><div class="sg-item-label">.filter-chip (active / 기본)</div>
-        <div style="display:flex; gap:8px;">
-          <button class="filter-chip active">전체</button>
-          <button class="filter-chip">블로그</button>
-        </div>
-      </div>
-      <div class="sg-item"><div class="sg-item-label">.channel-btn (active / 기본)</div>
-        <div style="display:flex; gap:8px;">
-          <button type="button" class="channel-btn active">블로그</button>
-          <button type="button" class="channel-btn">클립</button>
-        </div>
-      </div>
-      <div class="sg-item"><div class="sg-item-label">.day-btn (active / 기본)</div>
-        <div style="display:flex; gap:8px;">
-          <button type="button" class="day-btn active">월</button>
-          <button type="button" class="day-btn">화</button>
-        </div>
-      </div>
-    </div>
-  </div>
+    <section class="sg-sec" id="typography">
+      <h2>Typography</h2>
+      <p class="sg-sechint">Pretendard. index.html과 동일 폰트 로드. 실제 쓰는 사이즈/웨이트 샘플.</p>
+      <div class="sg-block" id="typeSamples"></div>
+    </section>
 
-  <!-- ===================== 스텝 인디케이터 ===================== -->
-  <div class="sg-section">
-    <h2>스텝 인디케이터</h2>
-    <div class="sg-row">
-      <div class="sg-item"><div class="sg-item-label">.step-dots (done / active / 대기)</div>
-        <div class="step-dots">
-          <span class="step-dot done">✓</span>
-          <span class="step-dot-sep"></span>
-          <span class="step-dot active">2</span>
+    <section class="sg-sec" id="spacing">
+      <h2>Spacing & Radius</h2>
+      <p class="sg-sechint">대표 radius 값. 칩/토글 20·세그버튼 18·카드 14·팝오버 12.</p>
+      <div class="sg-block">
+        <div class="sg-radius-row">
+          <div class="sg-radius-box" style="border-radius:50%">50% 핀/원형버튼</div>
+          <div class="sg-radius-box" style="border-radius:20px">20px 칩/토글</div>
+          <div class="sg-radius-box" style="border-radius:18px">18px 세그버튼</div>
+          <div class="sg-radius-box" style="border-radius:16px">16px 시트상단</div>
+          <div class="sg-radius-box" style="border-radius:14px">14px 코치카드</div>
+          <div class="sg-radius-box" style="border-radius:12px">12px 팝오버</div>
+          <div class="sg-radius-box" style="border-radius:8px">8px 광고배너</div>
         </div>
       </div>
-    </div>
-  </div>
+    </section>
+
+    <!-- =================== HEADER / 공통 =================== -->
+    <section class="sg-sec" id="header-pc">
+      <h2>PC 칩 줄 + 레일</h2>
+      <p class="sg-sechint">PC 지도 상단 <code>.pc-chips-row</code> — 세그먼트 토글 + 노출 칩 + '···' 더보기(한 줄). 모든 칩은 <code>app.js buildFilterChips</code>가 채우는 마크업과 동일.</p>
+      <div class="sg-block">
+        <div class="sg-block-head"><div class="sg-block-title">카테고리 보기 (활성: 음식점)</div><span class="sg-tag">.pc-chips-row</span></div>
+        <div class="sg-demo--map">
+          <div class="pc-chips-row" style="max-width:860px">
+            <div class="pin-view-seg" role="group">
+              <button type="button" class="pin-view-seg-btn active" data-mode="category">카테고리</button>
+              <button type="button" class="pin-view-seg-btn" data-mode="platform">플랫폼</button>
+            </div>
+            <div class="chips-group chips-group--category" id="pcCatChips"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sg-block">
+        <div class="sg-block-head"><div class="sg-block-title">플랫폼 보기 (앞 8개 + '···')</div><span class="sg-tag">chips-group--platform</span></div>
+        <div class="sg-demo--map">
+          <div class="pc-chips-row" style="max-width:860px">
+            <div class="pin-view-seg" role="group">
+              <button type="button" class="pin-view-seg-btn" data-mode="category">카테고리</button>
+              <button type="button" class="pin-view-seg-btn active" data-mode="platform">플랫폼</button>
+            </div>
+            <div class="chips-group chips-group--platform" id="pcPlatChips"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sg-sec" id="header-mobile">
+      <h2>모바일 검색바 + 칩</h2>
+      <p class="sg-sechint">모바일 오버레이 헤더 — 검색바(<code>.mobile-header-search</code>) + 세그먼트 + 가로 스크롤 칩(<code>.mobile-chips-row</code>). 칩 overrides는 top-level이라 데스크톱에서도 모바일 치수(32px·13px)로 렌더됨.</p>
+      <div class="sg-block">
+        <div class="sg-demo--map" style="max-width:380px">
+          <div class="mobile-header-search" style="margin-bottom:8px">
+            <svg class="mobile-search-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" style="flex-shrink:0"><path d="M11 2.5C15.9706 2.5 20 6.52944 20 11.5C20 13.3146 19.4609 15.0025 18.5371 16.416L21.7178 19.5967C22.3032 20.1825 22.3034 21.1321 21.7178 21.7178C21.1321 22.3034 20.1825 22.3032 19.5967 21.7178L16.5 18.6211C14.9788 19.7977 13.072 20.5 11 20.5C6.02944 20.5 2 16.4706 2 11.5C2 6.52944 6.02944 2.5 11 2.5ZM11 5.5C7.68629 5.5 5 8.18629 5 11.5C5 14.8137 7.68629 17.5 11 17.5C14.3137 17.5 17 14.8137 17 11.5C17 8.18629 14.3137 5.5 11 5.5Z" fill="currentColor"/></svg>
+            <input type="search" placeholder="지역, 매장명, 역명으로 검색" readonly>
+          </div>
+          <div class="mobile-chips-row">
+            <div class="pin-view-seg" role="group">
+              <button type="button" class="pin-view-seg-btn active" data-mode="category">카테고리</button>
+              <button type="button" class="pin-view-seg-btn" data-mode="platform">플랫폼</button>
+            </div>
+            <div class="chips-group chips-group--category" id="mobCatChips"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================== COMPONENTS =================== -->
+    <section class="sg-sec" id="buttons">
+      <h2>Button</h2>
+      <p class="sg-sechint">폼/시트 공통 주요 버튼. 실제 클래스를 사용.</p>
+      <div class="sg-block">
+        <div class="sg-demo" style="align-items:center">
+          <div class="sg-tile"><button class="channel-btn active" style="pointer-events:none">채널 선택(active)</button><div class="sg-cap">.channel-btn.active</div></div>
+          <div class="sg-tile"><button class="channel-btn" style="pointer-events:none">채널(기본)</button><div class="sg-cap">.channel-btn</div></div>
+          <div class="sg-tile"><button class="coach-tip-btn" style="pointer-events:none">알겠어요</button><div class="sg-cap">.coach-tip-btn</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sg-sec" id="chips">
+      <h2>Filter Chip</h2>
+      <p class="sg-sechint">3종: 텍스트 칩 / 카테고리 글리프 칩(<code>.cat-chip-ic</code>=ic_cat_*.png) / 플랫폼 텍스트 칩. 선택 상태 = 아웃라인(<code>#aaa</code> 1.5px) + 볼드.</p>
+      <div class="sg-block">
+        <div class="sg-block-head"><div class="sg-block-title">카테고리 글리프 칩 (16종 + 전체)</div><span class="sg-tag">.filter-chip[data-category-filter]</span></div>
+        <div class="sg-usage">쓰임: PC/모바일 지도 상단 칩 줄. '음식점' active 예시 포함.</div>
+        <div class="sg-demo" style="margin-top:14px" id="chipCatAll"></div>
+      </div>
+      <div class="sg-block">
+        <div class="sg-block-head"><div class="sg-block-title">플랫폼 칩 (텍스트)</div><span class="sg-tag">.filter-chip[data-platform-filter]</span></div>
+        <div class="sg-demo" style="margin-top:4px" id="chipPlatAll"></div>
+      </div>
+      <div class="sg-block">
+        <div class="sg-block-head"><div class="sg-block-title">상태 비교</div></div>
+        <div class="sg-demo" style="align-items:center">
+          <div class="sg-tile"><button class="filter-chip" style="pointer-events:none">기본</button><div class="sg-cap">default</div></div>
+          <div class="sg-tile"><button class="filter-chip active" style="pointer-events:none">선택됨</button><div class="sg-cap">.active</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sg-sec" id="segment">
+      <h2>Segment Toggle</h2>
+      <p class="sg-sechint">핀 보기 모드 <code>[카테고리|플랫폼]</code> — <code>.pin-view-seg</code>/<code>-btn</code>. PC 40px / 모바일 32px.</p>
+      <div class="sg-block">
+        <div class="sg-demo" style="align-items:center;gap:28px">
+          <div class="sg-tile">
+            <div class="pin-view-seg"><button class="pin-view-seg-btn active">카테고리</button><button class="pin-view-seg-btn">플랫폼</button></div>
+            <div class="sg-cap">PC · 카테고리 active</div>
+          </div>
+          <div class="sg-tile">
+            <div class="pin-view-seg"><button class="pin-view-seg-btn">카테고리</button><button class="pin-view-seg-btn active">플랫폼</button></div>
+            <div class="sg-cap">PC · 플랫폼 active</div>
+          </div>
+          <div class="sg-tile">
+            <div class="mobile-chips-row" style="overflow:visible"><div class="pin-view-seg"><button class="pin-view-seg-btn active">카테고리</button><button class="pin-view-seg-btn">플랫폼</button></div></div>
+            <div class="sg-cap">모바일 32px</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sg-sec" id="more">
+      <h2>'···' 더보기 + 2열 팝오버</h2>
+      <p class="sg-sechint">PC 칩 줄 맨 끝 원형 버튼(<code>.chip-more-btn</code>) → 2열 그리드 팝오버(<code>.chip-more-popover</code>/<code>.chip-more-item</code>). 네이버 지도식.</p>
+      <div class="sg-block">
+        <div class="sg-demo" style="gap:48px;align-items:flex-start">
+          <div class="sg-tile">
+            <button class="chip-more-btn"><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="4.5" cy="10" r="1.6" fill="#1a6dff"/><circle cx="10" cy="10" r="1.6" fill="#1a6dff"/><circle cx="15.5" cy="10" r="1.6" fill="#1a6dff"/></svg></button>
+            <div class="sg-cap">.chip-more-btn (기본)</div>
+          </div>
+          <div class="sg-tile">
+            <button class="chip-more-btn active"><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="4.5" cy="10" r="1.6" fill="#1a6dff"/><circle cx="10" cy="10" r="1.6" fill="#1a6dff"/><circle cx="15.5" cy="10" r="1.6" fill="#1a6dff"/></svg></button>
+            <div class="sg-cap">.active (안에 선택항목)</div>
+          </div>
+          <div class="sg-tile">
+            <!-- 팝오버는 원래 position:fixed(JS가 위치지정). 데모는 static으로 흐름 안에 표시 -->
+            <div class="chip-more-popover" style="position:static" id="morePopover"></div>
+            <div class="sg-cap">.chip-more-popover (열린 상태 · 카테고리 나머지)</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sg-sec" id="pins">
+      <h2>지도 핀</h2>
+      <p class="sg-sechint">카테고리 핀 16종(<code>getCategoryPin</code> SVG) · 선택(48px)/회색(후기만) · 플랫폼 핀 15종(<code>image/pin_plat_*.png</code>) · 👍 추천 배지(<code>.map-pin-rec</code>).</p>
+
+      <div class="sg-block">
+        <div class="sg-block-head"><div class="sg-block-title">카테고리 핀 (default 34px)</div><span class="sg-tag">getCategoryPin(cat)</span></div>
+        <div class="sg-demo sg-demo--map" id="pinCatDefault"></div>
+      </div>
+      <div class="sg-block">
+        <div class="sg-block-head"><div class="sg-block-title">상태 비교: default / selected(48px) / gray(후기만) / 👍추천배지</div></div>
+        <div class="sg-demo sg-demo--map" id="pinStates" style="align-items:flex-end"></div>
+      </div>
+      <div class="sg-block">
+        <div class="sg-block-head"><div class="sg-block-title">플랫폼 핀 15종 (default + selected)</div><span class="sg-tag">pin_plat_{slug}.png</span></div>
+        <div class="sg-demo sg-demo--map" id="pinPlatform" style="align-items:flex-end"></div>
+      </div>
+    </section>
+
+    <section class="sg-sec" id="gnb">
+      <h2>하단 GNB</h2>
+      <p class="sg-sechint">모바일 전용 5탭(홈/내 장소/즐겨찾기/커뮤니티/MY). 마크업 = <code>index.html .gnb</code>, 아이콘 <code>ic_gnb_*.svg</code>. 선택 = 검정 채움 + 볼드.</p>
+      <div class="sg-block">
+        <div class="sg-phone-note">⚠️ <b>모바일 전용</b>(<code>@media hover:none</code>) — 데스크톱 미리보기는 폰 프레임(<code>.sg-ua</code>)에 미디어쿼리 규칙을 미러. 실제 검증은 모바일 에뮬레이션.</div>
+        <div class="sg-demo">
+          <div class="sg-phone sg-ua" style="width:360px">
+            <nav class="gnb" style="position:relative">
+              <button class="gnb-tab active" data-tab="home"><span class="gnb-ico"></span><span class="gnb-label">홈</span></button>
+              <button class="gnb-tab" data-tab="places"><span class="gnb-ico"></span><span class="gnb-label">내 장소</span></button>
+              <button class="gnb-tab" data-tab="favorites"><span class="gnb-ico"></span><span class="gnb-label">즐겨찾기</span></button>
+              <button class="gnb-tab" data-tab="community"><span class="gnb-ico"><span class="gnb-dot"></span></span><span class="gnb-label">커뮤니티</span></button>
+              <button class="gnb-tab" data-tab="my"><span class="gnb-ico"></span><span class="gnb-label">MY</span></button>
+            </nav>
+          </div>
+        </div>
+        <div class="sg-cap" style="text-align:left;margin-top:10px">홈=active(검정 채움) · 커뮤니티=새글 알림 점(.gnb-dot)</div>
+      </div>
+    </section>
+
+    <section class="sg-sec" id="badge">
+      <h2>Badge (D-day)</h2>
+      <p class="sg-sechint">마감 임박 뱃지. 사이드바 <code>.sb-dday</code> / 인포윈도우 <code>.iw-dday</code>. <code>.urgent</code> = 임박 강조.</p>
+      <div class="sg-block">
+        <div class="sg-demo" style="align-items:center;gap:20px">
+          <div class="sg-tile"><span class="sb-dday">D-7</span><div class="sg-cap">.sb-dday</div></div>
+          <div class="sg-tile"><span class="sb-dday urgent">D-1</span><div class="sg-cap">.sb-dday.urgent</div></div>
+          <div class="sg-tile"><span class="iw-dday">D-3</span><div class="sg-cap">.iw-dday</div></div>
+          <div class="sg-tile"><span class="iw-dday urgent">오늘 마감</span><div class="sg-cap">.iw-dday.urgent</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sg-sec" id="input">
+      <h2>Input / Search</h2>
+      <p class="sg-sechint">검색 입력(내 장소) <code>.mlset-search-input</code> · 공휴일 체크 행 <code>.holiday-check-row</code>.</p>
+      <div class="sg-block">
+        <div class="sg-demo" style="flex-direction:column;align-items:stretch;max-width:420px;gap:16px">
+          <div>
+            <input type="search" class="mlset-search-input" placeholder="지역, 매장명, 역명으로 검색" readonly>
+            <div class="sg-cap" style="text-align:left">.mlset-search-input</div>
+          </div>
+          <div>
+            <div class="holiday-check-row" style="pointer-events:none"><div class="holiday-checkbox"></div><span>공휴일 체험 불가</span></div>
+            <div class="holiday-check-row" style="pointer-events:none;margin-top:8px"><div class="holiday-checkbox" style="background:#e82a2d;border-color:#e82a2d"></div><span>공휴일 체험 불가 (체크됨)</span></div>
+            <div class="sg-cap" style="text-align:left">.holiday-check-row / .holiday-checkbox</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sg-sec" id="card">
+      <h2>Card (매장 리스트 항목)</h2>
+      <p class="sg-sechint">사이드바 '모집 중인 협찬' 리스트 항목 <code>.sb-item</code> — 매장명·주소·채널·협찬 행(플랫폼 태그 + 내용 + D-day). 마크업 = <code>app.js sidebarItemHtml</code>.</p>
+      <div class="sg-block">
+        <div style="max-width:420px" id="sbCardDemo"></div>
+      </div>
+    </section>
+
+    <section class="sg-sec" id="sheet">
+      <h2>Bottom Sheet (구조)</h2>
+      <p class="sg-sechint">모바일 매장 상세 시트 <code>.mobile-sheet</code> — 핸들바 + 콘텐츠. 모바일 전용(미러 미리보기).</p>
+      <div class="sg-block">
+        <div class="sg-phone-note">⚠️ <b>모바일 전용</b> — 데스크톱은 폰 프레임(<code>.sg-ua</code>) 내 미러. 트랜지션/오버레이는 라이브에서만.</div>
+        <div class="sg-demo">
+          <div class="sg-phone sg-ua" style="width:300px">
+            <div class="sg-phone-screen" style="height:180px">
+              <div class="mobile-sheet" style="max-height:150px">
+                <div class="mobile-sheet-handle-wrap"><div class="mobile-sheet-handle-bar"></div></div>
+                <div class="mobile-sheet-content" style="padding:4px 16px 16px">
+                  <div class="sb-row-name" style="margin-bottom:4px"><span class="sb-name">무협상회 강남점</span></div>
+                  <div class="sb-address" style="color:#999;font-size:13px">서울 강남구 테헤란로 123</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sg-sec" id="toast">
+      <h2>Toast</h2>
+      <p class="sg-sechint">하단 중앙 알림 <code>.toast</code> (<code>showToast()</code>). 원래 position:fixed — 데모는 흐름 안에 표시.</p>
+      <div class="sg-block">
+        <div class="sg-toast-stage"><div class="toast show">내 장소가 추가되었어요</div></div>
+      </div>
+    </section>
+
+    <section class="sg-sec" id="coach">
+      <h2>코치마크</h2>
+      <p class="sg-sechint">첫 실행 안내 — 스포트라이트(<code>.coach-spotlight</code>) + 툴팁(<code>.coach-tip</code>). 핀 보기 모드 토글 위에 1회 노출.</p>
+      <div class="sg-block">
+        <!-- coach-spotlight 기본값은 position:fixed + 9999px 딤 box-shadow라 그대로 두면 페이지 전체를 덮음.
+             데모에선 스테이지(overflow:hidden) 안에 absolute로 가둠 -->
+        <div class="sg-demo--dark" style="position:relative;min-height:300px;overflow:hidden">
+          <div style="position:absolute;top:24px;left:24px" class="pin-view-seg"><button class="pin-view-seg-btn active">카테고리</button><button class="pin-view-seg-btn">플랫폼</button></div>
+          <div class="coach-spotlight" style="position:absolute;top:20px;left:20px;width:160px;height:48px"></div>
+          <div class="coach-tip" style="position:absolute;top:84px;left:24px;right:auto;width:280px">
+            <div class="coach-tip-arrow" style="left:40px"></div>
+            <div class="coach-tip-card">
+              <div class="coach-tip-title">핀을 원하는 대로 보세요</div>
+              <div class="coach-tip-desc">카테고리별 · 플랫폼별로 지도 핀을 바꿔 볼 수 있어요</div>
+              <button type="button" class="coach-tip-btn">알겠어요</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sg-sec" id="live">
+      <h2>라이브 캐릭터 / 말풍선</h2>
+      <p class="sg-sechint">지도 위 실시간 후기 알림 — 캐릭터(<code>.live-character</code>) + 말풍선(<code>.live-bubble</code>). 클릭 시 후기 탭 오픈.</p>
+      <div class="sg-block">
+        <div class="sg-demo--map" style="display:flex;justify-content:flex-end;padding:40px 32px">
+          <div class="live-alert" style="position:relative;right:auto;bottom:auto">
+            <div class="live-bubble show" style="position:relative;opacity:1;transform:none;margin-bottom:8px">
+              <span>익명님이 <b>무협상회</b> 후기를 등록했어요!</span>
+              <img src="image/ic_arrow_down.svg" class="live-bubble-tail live-bubble-tail-pc" alt="">
+            </div>
+            <div class="live-character-group">
+              <div class="live-character-wrap"><img src="image/img_ch_01.png" alt="무협맵 캐릭터" class="live-character"></div>
+            </div>
+          </div>
+        </div>
+        <div class="sg-cap" style="text-align:left">.live-bubble.show + .live-character-wrap</div>
+      </div>
+    </section>
+  </main>
 </div>
+
+<script>
+/* ============================================================
+   아래 상수/함수는 app.js에서 '그대로 복사'한 것(추측 없음).
+   app.js 자체를 로드하면 지도 초기화·Capacitor·fetch 같은 부작용이 생겨
+   레퍼런스 페이지엔 부적합 → 핀/색 데이터만 발췌해 인라인.
+   원본: app.js (CATEGORY_PINS, PLATFORM_COLORS, PLATFORM_SLUG, getCategoryPin 등)
+   ============================================================ */
+const CATEGORY_PINS = {
+  '음식점':    { color: '#E82A2D', icon: '<path d="M11 21.6667V15.5667C10.4 15.4111 9.91667 15.0944 9.55 14.6167C9.18333 14.1389 9 13.6 9 13V8.33333H10.3333V12.3333H11V8.33333H12.3333V12.3333H13V8.33333H14.3333V13C14.3333 13.6 14.15 14.1389 13.7833 14.6167C13.4167 15.0944 12.9333 15.4111 12.3333 15.5667V21.6667H11ZM17.6667 21.6667V15.3167C17.0667 15.1167 16.5833 14.6972 16.2167 14.0583C15.85 13.4194 15.6667 12.6944 15.6667 11.8833C15.6667 10.8944 15.9278 10.0556 16.45 9.36667C16.9722 8.67778 17.6 8.33333 18.3333 8.33333C19.0667 8.33333 19.6944 8.68056 20.2167 9.375C20.7389 10.0694 21 10.9111 21 11.9C21 12.7111 20.8167 13.4333 20.45 14.0667C20.0833 14.7 19.6 15.1167 19 15.3167V21.6667H17.6667Z" fill="#fff"/>' },
+  '카페':      { color: '#C07C58', icon: '<path d="M9.66667 21V19.6667H20.3333V21H9.66667ZM12.3333 18.3333C11.6 18.3333 10.9722 18.0722 10.45 17.55C9.92778 17.0278 9.66667 16.4 9.66667 15.6667V9H20.3333C20.7 9 21.0139 9.13056 21.275 9.39167C21.5361 9.65278 21.6667 9.96667 21.6667 10.3333V12.3333C21.6667 12.7 21.5361 13.0139 21.275 13.275C21.0139 13.5361 20.7 13.6667 20.3333 13.6667H19V15.6667C19 16.4 18.7389 17.0278 18.2167 17.55C17.6944 18.0722 17.0667 18.3333 16.3333 18.3333H12.3333ZM19 12.3333H20.3333V10.3333H19V12.3333Z" fill="#fff"/>' },
+  '뷰티':      { color: '#FFB619', icon: '<path d="M18.3333 21.6667C18.1444 21.6667 17.9861 21.6028 17.8583 21.475C17.7306 21.3472 17.6667 21.1889 17.6667 21C17.6667 20.8111 17.7306 20.6528 17.8583 20.525C17.9861 20.3972 18.1444 20.3333 18.3333 20.3333H20.3333V19H18.3333C18.1444 19 17.9861 18.9361 17.8583 18.8083C17.7306 18.6806 17.6667 18.5222 17.6667 18.3333C17.6667 18.1444 17.7306 17.9861 17.8583 17.8583C17.9861 17.7306 18.1444 17.6667 18.3333 17.6667H20.3333V16.3333H18.3333C18.1444 16.3333 17.9861 16.2694 17.8583 16.1417C17.7306 16.0139 17.6667 15.8556 17.6667 15.6667C17.6667 15.4778 17.7306 15.3194 17.8583 15.1917C17.9861 15.0639 18.1444 15 18.3333 15H20.3333V13.6667H18.3333C18.1444 13.6667 17.9861 13.6028 17.8583 13.475C17.7306 13.3472 17.6667 13.1889 17.6667 13C17.6667 12.8111 17.7306 12.6528 17.8583 12.525C17.9861 12.3972 18.1444 12.3333 18.3333 12.3333H20.3333V11H18.3333C18.1444 11 17.9861 10.9361 17.8583 10.8083C17.7306 10.6806 17.6667 10.5222 17.6667 10.3333C17.6667 10.1444 17.7306 9.98611 17.8583 9.85833C17.9861 9.73056 18.1444 9.66667 18.3333 9.66667H21C21.3667 9.66667 21.6806 9.79722 21.9417 10.0583C22.2028 10.3194 22.3333 10.6333 22.3333 11V20.3333C22.3333 20.7 22.2028 21.0139 21.9417 21.275C21.6806 21.5361 21.3667 21.6667 21 21.6667H18.3333ZM10.3333 21.6667L7.66667 14.3333L11 12.3333V8.33333H13.6667V12.3333L17 14.3333L14.3333 21.6667H10.3333Z" fill="#fff"/>' },
+  '헤어':      { color: '#45C04D', icon: '<path d="M19.6667 21L15 16.3333L13.4333 17.9C13.5222 18.0667 13.5833 18.2444 13.6167 18.4333C13.65 18.6222 13.6667 18.8111 13.6667 19C13.6667 19.7333 13.4056 20.3611 12.8833 20.8833C12.3611 21.4056 11.7333 21.6667 11 21.6667C10.2667 21.6667 9.63889 21.4056 9.11667 20.8833C8.59444 20.3611 8.33333 19.7333 8.33333 19C8.33333 18.2667 8.59444 17.6389 9.11667 17.1167C9.63889 16.5944 10.2667 16.3333 11 16.3333C11.1889 16.3333 11.3778 16.35 11.5667 16.3833C11.7556 16.4167 11.9333 16.4778 12.1 16.5667L13.6667 15L12.1 13.4333C11.9333 13.5222 11.7556 13.5833 11.5667 13.6167C11.3778 13.65 11.1889 13.6667 11 13.6667C10.2667 13.6667 9.63889 13.4056 9.11667 12.8833C8.59444 12.3611 8.33333 11.7333 8.33333 11C8.33333 10.2667 8.59444 9.63889 9.11667 9.11667C9.63889 8.59444 10.2667 8.33333 11 8.33333C11.7333 8.33333 12.3611 8.59444 12.8833 9.11667C13.4056 9.63889 13.6667 10.2667 13.6667 11C13.6667 11.1889 13.65 11.3778 13.6167 11.5667C13.5833 11.7556 13.5222 11.9333 13.4333 12.1L21.6667 20.3333V21H19.6667ZM17 14.3333L15.6667 13L19.6667 9H21.6667V9.66667L17 14.3333ZM11.9417 11.9417C12.2028 11.6806 12.3333 11.3667 12.3333 11C12.3333 10.6333 12.2028 10.3194 11.9417 10.0583C11.6806 9.79722 11.3667 9.66667 11 9.66667C10.6333 9.66667 10.3194 9.79722 10.0583 10.0583C9.79722 10.3194 9.66667 10.6333 9.66667 11C9.66667 11.3667 9.79722 11.6806 10.0583 11.9417C10.3194 12.2028 10.6333 12.3333 11 12.3333C11.3667 12.3333 11.6806 12.2028 11.9417 11.9417ZM15.2333 15.2333C15.3 15.1667 15.3333 15.0889 15.3333 15C15.3333 14.9111 15.3 14.8333 15.2333 14.7667C15.1667 14.7 15.0889 14.6667 15 14.6667C14.9111 14.6667 14.8333 14.7 14.7667 14.7667C14.7 14.8333 14.6667 14.9111 14.6667 15C14.6667 15.0889 14.7 15.1667 14.7667 15.2333C14.8333 15.3 14.9111 15.3333 15 15.3333C15.0889 15.3333 15.1667 15.3 15.2333 15.2333ZM11.9417 19.9417C12.2028 19.6806 12.3333 19.3667 12.3333 19C12.3333 18.6333 12.2028 18.3194 11.9417 18.0583C11.6806 17.7972 11.3667 17.6667 11 17.6667C10.6333 17.6667 10.3194 17.7972 10.0583 18.0583C9.79722 18.3194 9.66667 18.6333 9.66667 19C9.66667 19.3667 9.79722 19.6806 10.0583 19.9417C10.3194 20.2028 10.6333 20.3333 11 20.3333C11.3667 20.3333 11.6806 20.2028 11.9417 19.9417Z" fill="#fff"/>' },
+  '숙박/여가': { color: '#B063CC', icon: '<path d="M8.33333 19.6667V15.6667C8.33333 15.3667 8.39444 15.0944 8.51667 14.85C8.63889 14.6056 8.8 14.3889 9 14.2V12.3333C9 11.7778 9.19444 11.3056 9.58333 10.9167C9.97222 10.5278 10.4444 10.3333 11 10.3333H13.6667C13.9222 10.3333 14.1611 10.3806 14.3833 10.475C14.6056 10.5694 14.8111 10.7 15 10.8667C15.1889 10.7 15.3944 10.5694 15.6167 10.475C15.8389 10.3806 16.0778 10.3333 16.3333 10.3333H19C19.5556 10.3333 20.0278 10.5278 20.4167 10.9167C20.8056 11.3056 21 11.7778 21 12.3333V14.2C21.2 14.3889 21.3611 14.6056 21.4833 14.85C21.6056 15.0944 21.6667 15.3667 21.6667 15.6667V19.6667H20.3333V18.3333H9.66667V19.6667H8.33333ZM15.6667 13.6667H19.6667V12.3333C19.6667 12.1444 19.6028 11.9861 19.475 11.8583C19.3472 11.7306 19.1889 11.6667 19 11.6667H16.3333C16.1444 11.6667 15.9861 11.7306 15.8583 11.8583C15.7306 11.9861 15.6667 12.1444 15.6667 12.3333V13.6667ZM10.3333 13.6667H14.3333V12.3333C14.3333 12.1444 14.2694 11.9861 14.1417 11.8583C14.0139 11.7306 13.8556 11.6667 13.6667 11.6667H11C10.8111 11.6667 10.6528 11.7306 10.525 11.8583C10.3972 11.9861 10.3333 12.1444 10.3333 12.3333V13.6667Z" fill="#fff"/>' },
+  '문화':      { color: '#2A76E8', icon: '<path d="M13.1333 17.6667L15 16.2667L16.8333 17.6667L16.1333 15.4L18 13.9333H15.7333L15 11.6667L14.2667 13.9333H12L13.8333 15.4L13.1333 17.6667ZM9.66667 20.3333C9.3 20.3333 8.98611 20.2028 8.725 19.9417C8.46389 19.6806 8.33333 19.3667 8.33333 19V16.75C8.33333 16.6278 8.37222 16.5222 8.45 16.4333C8.52778 16.3444 8.62778 16.2889 8.75 16.2667C9.01667 16.1778 9.23611 16.0167 9.40833 15.7833C9.58056 15.55 9.66667 15.2889 9.66667 15C9.66667 14.7111 9.58056 14.45 9.40833 14.2167C9.23611 13.9833 9.01667 13.8222 8.75 13.7333C8.62778 13.7111 8.52778 13.6556 8.45 13.5667C8.37222 13.4778 8.33333 13.3722 8.33333 13.25V11C8.33333 10.6333 8.46389 10.3194 8.725 10.0583C8.98611 9.79722 9.3 9.66667 9.66667 9.66667H20.3333C20.7 9.66667 21.0139 9.79722 21.275 10.0583C21.5361 10.3194 21.6667 10.6333 21.6667 11V13.25C21.6667 13.3722 21.6278 13.4778 21.55 13.5667C21.4722 13.6556 21.3722 13.7111 21.25 13.7333C20.9833 13.8222 20.7639 13.9833 20.5917 14.2167C20.4194 14.45 20.3333 14.7111 20.3333 15C20.3333 15.2889 20.4194 15.55 20.5917 15.7833C20.7639 16.0167 20.9833 16.1778 21.25 16.2667C21.3722 16.2889 21.4722 16.3444 21.55 16.4333C21.6278 16.5222 21.6667 16.6278 21.6667 16.75V19C21.6667 19.3667 21.5361 19.6806 21.275 19.9417C21.0139 20.2028 20.7 20.3333 20.3333 20.3333H9.66667Z" fill="#fff"/>' },
+  '사진관':    { color: '#1AA0E3', icon: '<path d="M13 9L11.78 10.3333H9.66667C8.93333 10.3333 8.33333 10.9333 8.33333 11.6667V19.6667C8.33333 20.4 8.93333 21 9.66667 21H20.3333C21.0667 21 21.6667 20.4 21.6667 19.6667V11.6667C21.6667 10.9333 21.0667 10.3333 20.3333 10.3333H18.22L17 9H13ZM15 19C13.16 19 11.6667 17.5067 11.6667 15.6667C11.6667 13.8267 13.16 12.3333 15 12.3333C16.84 12.3333 18.3333 13.8267 18.3333 15.6667C18.3333 17.5067 16.84 19 15 19Z" fill="#fff"/><path d="M15 18.3333L15.8333 16.5L17.6667 15.6667L15.8333 14.8333L15 13L14.1667 14.8333L12.3333 15.6667L14.1667 16.5L15 18.3333Z" fill="#fff"/>' },
+  '의류':      { color: '#14B8A6', icon: '<g transform="translate(7 7)"><path d="M14.3998 12.1333L8.66651 7.83328V7.22661C9.76651 6.89994 10.5332 5.77994 10.2865 4.52661C10.1132 3.65328 9.41985 2.92661 8.54651 2.72661C7.02651 2.37994 5.66651 3.53328 5.66651 4.99994H6.99985C6.99985 4.44661 7.44651 3.99994 7.99985 3.99994C8.55318 3.99994 8.99985 4.44661 8.99985 4.99994C8.99985 5.55994 8.53985 6.01328 7.97985 5.99994C7.61985 5.99328 7.33318 6.29994 7.33318 6.65994V7.83328L1.59985 12.1333C1.08651 12.5199 1.35985 13.3333 1.99985 13.3333H7.99985H13.9998C14.6398 13.3333 14.9132 12.5199 14.3998 12.1333ZM3.99985 11.9999L7.99985 8.99994L11.9998 11.9999H3.99985Z" fill="#fff"/></g>' },
+  '안경/잡화': { color: '#E84393', icon: '<path d="M10.3333 21.6667C9.96667 21.6667 9.65278 21.5361 9.39167 21.275C9.13056 21.0139 9 20.7 9 20.3333V12.3333C9 11.9667 9.13056 11.6528 9.39167 11.3917C9.65278 11.1306 9.96667 11 10.3333 11H11.6667C11.6667 10.0778 11.9917 9.29167 12.6417 8.64167C13.2917 7.99167 14.0778 7.66667 15 7.66667C15.9222 7.66667 16.7083 7.99167 17.3583 8.64167C18.0083 9.29167 18.3333 10.0778 18.3333 11H19.6667C20.0333 11 20.3472 11.1306 20.6083 11.3917C20.8694 11.6528 21 11.9667 21 12.3333V20.3333C21 20.7 20.8694 21.0139 20.6083 21.275C20.3472 21.5361 20.0333 21.6667 19.6667 21.6667H10.3333ZM17.3583 15.3583C18.0083 14.7083 18.3333 13.9222 18.3333 13H17C17 13.5556 16.8056 14.0278 16.4167 14.4167C16.0278 14.8056 15.5556 15 15 15C14.4444 15 13.9722 14.8056 13.5833 14.4167C13.1944 14.0278 13 13.5556 13 13H11.6667C11.6667 13.9222 11.9917 14.7083 12.6417 15.3583C13.2917 16.0083 14.0778 16.3333 15 16.3333C15.9222 16.3333 16.7083 16.0083 17.3583 15.3583ZM13 11H17C17 10.4444 16.8056 9.97222 16.4167 9.58333C16.0278 9.19444 15.5556 9 15 9C14.4444 9 13.9722 9.19444 13.5833 9.58333C13.1944 9.97222 13 10.4444 13 11Z" fill="#fff"/>' },
+  '운동':      { color: '#E77844', icon: '<path d="M12 10C12.5523 10 13 10.4477 13 11V14H17V11C17 10.4477 17.4477 10 18 10H19C19.5523 10 20 10.4477 20 11V12H21C21.5523 12 22 12.4477 22 13V14H23C23.5523 14 24 14.4477 24 15C24 15.5523 23.5523 16 23 16H22V17C22 17.5523 21.5523 18 21 18H20V19C20 19.5523 19.5523 20 19 20H18C17.4477 20 17 19.5523 17 19V16H13V19C13 19.5523 12.5523 20 12 20H11C10.4477 20 10 19.5523 10 19V18H9C8.44772 18 8 17.5523 8 17V16H7C6.44772 16 6 15.5523 6 15C6 14.4477 6.44772 14 7 14H8V13C8 12.4477 8.44772 12 9 12H10V11C10 10.4477 10.4477 10 11 10H12Z" fill="#fff"/>' },
+  '반려동물':  { color: '#97846B', icon: '<path d="M12.6092 15.7773C14.0066 13.6816 15.4043 13.6815 16.8016 15.7773C17.5003 17.1748 19.5965 17.874 19.5965 19.2715C19.5965 22.0664 16.8011 22.0669 14.7049 21.3682C12.6089 22.0668 10.5126 22.0662 10.5125 19.2715C10.5125 17.874 11.9105 17.1748 12.6092 15.7773ZM18.8387 14.4004C19.328 13.3512 20.3771 12.8046 21.1815 13.1797C21.9856 13.555 22.241 14.7097 21.7518 15.7588C21.2625 16.8079 20.2134 17.3546 19.409 16.9795C18.6047 16.6044 18.3496 15.4496 18.8387 14.4004ZM8.92856 12.4805C9.8028 12.073 10.908 12.5927 11.3973 13.6416C11.8866 14.6908 11.5744 15.8726 10.7 16.2803C9.82569 16.688 8.72056 16.1674 8.2313 15.1182C7.7421 14.069 8.05423 12.8882 8.92856 12.4805ZM15.8133 11.1338C16.1329 9.94098 17.1471 9.17608 18.079 9.42578C19.0107 9.67548 19.5067 10.8445 19.1874 12.0371C18.8678 13.2298 17.8536 13.9947 16.9217 13.7451C15.9899 13.4954 15.4939 12.3265 15.8133 11.1338ZM13.3075 9C14.2722 9 15.0545 10.0014 15.0545 11.2363C15.0545 12.4712 14.2722 13.4727 13.3075 13.4727C12.3428 13.4725 11.5604 12.4711 11.5604 11.2363C11.5604 10.0015 12.3428 9.00015 13.3075 9Z" fill="#fff"/>' },
+  '자동차':    { color: '#8EB500', icon: '<path fill-rule="evenodd" clip-rule="evenodd" d="M10.1 9.71173L8.7 13.9117C8.29497 14.2708 8.0442 14.7723 8 15.3117V19.5117H9.4V20.9117H11.5V19.5117H18.5V20.9117H20.6V19.5117H22V15.3117C21.9558 14.7723 21.705 14.2708 21.3 13.9117L19.9 9.71173C19.7629 9.46889 19.5564 9.27252 19.307 9.1478C19.0575 9.02309 18.7765 8.97571 18.5 9.01173H11.5C11.2235 8.97571 10.9425 9.02309 10.693 9.1478C10.4436 9.27252 10.2371 9.46889 10.1 9.71173ZM11.5 10.4117H18.5L19.55 13.9117H10.45L11.5 10.4117ZM10.1 15.3117C9.82152 15.3117 9.55445 15.4224 9.35754 15.6193C9.16062 15.8162 9.05 16.0833 9.05 16.3617C9.05 16.6402 9.16062 16.9073 9.35754 17.1042C9.55445 17.3011 9.82152 17.4117 10.1 17.4117C10.3785 17.4117 10.6455 17.3011 10.8425 17.1042C11.0394 16.9073 11.15 16.6402 11.15 16.3617C11.15 16.0833 11.0394 15.8162 10.8425 15.6193C10.6455 15.4224 10.3785 15.3117 10.1 15.3117ZM19.9 15.3117C19.6215 15.3117 19.3545 15.4224 19.1575 15.6193C18.9606 15.8162 18.85 16.0833 18.85 16.3617C18.85 16.6402 18.9606 16.9073 19.1575 17.1042C19.3545 17.3011 19.6215 17.4117 19.9 17.4117C20.1785 17.4117 20.4455 17.3011 20.6425 17.1042C20.8394 16.9073 20.95 16.6402 20.95 16.3617C20.95 16.0833 20.8394 15.8162 20.6425 15.6193C20.4455 15.4224 20.1785 15.3117 19.9 15.3117Z" fill="#fff"/>' },
+  '꽃집':      { color: '#FF941A', icon: '<path d="M14.9004 7C15.5816 7.00017 16.1674 7.40182 16.4385 7.98047C16.6676 7.86541 16.9263 7.7998 17.2002 7.7998C18.139 7.79991 18.9004 8.5612 18.9004 9.5C18.9004 9.7264 18.8547 9.9421 18.7744 10.1396C19.3777 10.4007 19.7998 11.001 19.7998 11.7002C19.7997 12.3818 19.3976 12.9673 18.8184 13.2383C18.9336 13.4676 19 13.7259 19 14C19 14.9389 18.2387 15.7002 17.2998 15.7002C17.0067 15.7002 16.7309 15.6258 16.4902 15.4951C16.2488 16.1399 15.6294 16.5994 14.9004 16.5996C14.2184 16.5996 13.6312 16.1977 13.3604 15.6182C13.1313 15.7331 12.8733 15.7998 12.5996 15.7998C11.6609 15.7996 10.9004 15.0384 10.9004 14.0996C10.9004 13.8734 10.9441 13.6574 11.0244 13.46C10.4219 13.1987 10.0002 12.599 10 11.9004C10 11.1867 10.4401 10.5763 11.0635 10.3242C10.9596 10.1043 10.9004 9.85895 10.9004 9.59961C10.9005 8.661 11.661 7.90061 12.5996 7.90039C12.8589 7.90039 13.1043 7.95964 13.3242 8.06348C13.5763 7.44015 14.1867 7 14.9004 7ZM14.8994 9.89941C13.7953 9.89969 12.8998 10.7953 12.8994 11.8994C12.8994 13.0038 13.7951 13.8991 14.8994 13.8994C16.004 13.8994 16.8994 13.004 16.8994 11.8994C16.8991 10.7951 16.0038 9.89941 14.8994 9.89941ZM14.8994 10.7002C15.5619 10.7002 16.0993 11.237 16.0996 11.8994C16.0996 12.5622 15.5622 13.0996 14.8994 13.0996C14.2369 13.0993 13.7002 12.562 13.7002 11.8994C13.7005 11.2371 14.2371 10.7005 14.8994 10.7002Z" fill="#fff"/><path d="M14.8999 17.1001V22.1001" stroke="#fff" stroke-linecap="round"/><path d="M14.4017 21.0021C10.6127 21.2376 8.71813 19.5891 9.03389 16.9985C12.823 16.763 14.9328 18.176 14.4017 21.0021ZM15.4021 21.0021C19.3287 21.2376 21.292 19.5891 20.9648 16.9985C17.0382 16.763 14.7476 18.176 15.4021 21.0021Z" fill="#fff"/>' },
+  '파티룸':    { color: '#5AA1A0', icon: '<path d="M15 13.6666C13.6 11.9333 13.7333 10.0666 15 8.33325C16.2666 10.0666 16.4 11.9333 15 13.6666Z" stroke="#fff" stroke-width="0.766667" stroke-linejoin="round"/><path d="M14.6 13.6666C12.7333 13.7999 11.8 12.7333 11.8 10.9999C13.4667 10.9333 14.6 11.8666 14.6 13.6666ZM15.4 13.6666C17.2667 13.7999 18.2 12.7333 18.2 10.9999C16.5333 10.9333 15.4 11.8666 15.4 13.6666Z" stroke="#fff" stroke-width="0.766667" stroke-linejoin="round"/><path fill-rule="evenodd" clip-rule="evenodd" d="M8.33331 12.6667C8.33331 12.2667 8.73331 12.0667 9.06665 12.2667C10.6 13.2667 12.4 13.8 15 13.8C17.6 13.8 19.4 13.2667 20.9333 12.2667C21.2666 12.0667 21.6666 12.2667 21.6666 12.6667V16.4667C21.6666 19.1334 20.1333 21 17.8 21C16.6666 21 15.8 20.5334 15 19.6667C14.2 20.5334 13.3333 21 12.2 21C9.86665 21 8.33331 19.1334 8.33331 16.4667V12.6667ZM12 15.8667C11.2 15.8667 10.5333 16.2667 10.5333 16.7334C10.5333 17.2 11.2 17.6 12 17.6C12.8 17.6 13.4666 17.2 13.4666 16.7334C13.4666 16.2667 12.8 15.8667 12 15.8667ZM18 15.8667C17.2 15.8667 16.5333 16.2667 16.5333 16.7334C16.5333 17.2 17.2 17.6 18 17.6C18.8 17.6 19.4666 17.2 19.4666 16.7334C19.4666 16.2667 18.8 15.8667 18 15.8667Z" fill="#fff"/>' },
+  '운세':      { color: '#696AAB', icon: '<path d="M19.667 20.2754C20.0205 20.2755 20.3594 20.416 20.6094 20.666C20.8593 20.916 20.9999 21.2549 21 21.6084H9C9.00009 21.2549 9.14065 20.916 9.39062 20.666C9.6406 20.416 9.9795 20.2755 10.333 20.2754H19.667ZM18.5996 18.6084C19.0663 18.6084 19.4668 19.0089 19.4668 19.4756V19.6084H10.5332V19.4756C10.5332 19.0089 10.9337 18.6084 11.4004 18.6084H18.5996ZM15.001 8C16.138 8.00018 17.2495 8.34259 18.1895 8.98242C19.1292 9.62234 19.8554 10.5302 20.2725 11.5879C20.6895 12.6459 20.7789 13.8057 20.5283 14.915C20.2777 16.0243 19.6984 17.0325 18.8672 17.8086H11.1338C10.3025 17.0326 9.72425 16.0243 9.47363 14.915C9.22302 13.8056 9.31141 12.646 9.72852 11.5879C10.1456 10.5301 10.8716 9.62232 11.8115 8.98242C12.7517 8.34256 13.8637 8 15.001 8ZM14.0645 9.75781C13.9624 9.5014 13.6715 9.37569 13.415 9.47754C12.3601 9.89771 11.503 10.7019 11.0156 11.7275C10.8975 11.9767 11.0031 12.2749 11.252 12.3936C11.501 12.5116 11.7993 12.406 11.918 12.1572C12.297 11.3595 12.9646 10.7341 13.7852 10.4072C14.0412 10.305 14.1662 10.0141 14.0645 9.75781ZM15 9.17578C14.7241 9.17605 14.5 9.39981 14.5 9.67578C14.5001 9.95164 14.7242 10.1755 15 10.1758H15.5332C15.809 10.1755 16.0331 9.95165 16.0332 9.67578C16.0332 9.3998 15.8091 9.17604 15.5332 9.17578H15Z" fill="#fff"/>' },
+  '기타':      { color: '#8E8E8E', icon: '<circle cx="10" cy="15" r="1.5" fill="#fff"/><circle cx="15" cy="15" r="1.5" fill="#fff"/><circle cx="20" cy="15" r="1.5" fill="#fff"/>' }
+};
+const DEFAULT_PIN = { color: '#8E8E8E', icon: '<circle cx="15" cy="15" r="2.2" fill="#fff"/>' };
+const PLATFORM_COLORS = {
+  '레뷰': '#1D9E75', '리뷰노트': '#185FA5', '미블': '#854F0B',
+  '강남맛집': '#993556', '디너의여왕': '#E05C00',
+  '서울오빠': '#E8173A', '리뷰플레이스': '#5B3EC8',
+  '포블로그': '#0066CC', '링블': '#00A86B', '체험뷰': '#FF6B00',
+  '오마이블로그': '#EE2E24', '구구다스': '#00A98F', '아싸뷰': '#7A4FD6', '놀러와': '#0E8FA8',
+  '기타': '#666666'
+};
+const PLATFORM_SLUG = {
+  '리뷰노트': 'reviewnote', '레뷰': 'revu', '강남맛집': 'gangnam', '디너의여왕': 'dinnerqueen',
+  '미블': 'mrblog', '아싸뷰': 'assaview', '포포몬': 'popomon', '포블로그': 'foblog',
+  '구구다스': 'gooddas', '오마이블로그': 'ohmyblog', '피클리': 'pickly', '링블': 'ringble',
+  '라미라미': 'ramirami', '놀러와': 'nollawa', '서울오빠': 'seouloba'
+};
+const PIN_CATEGORY_CHIPS = ['전체','음식점','카페','뷰티','운동','헤어','문화','숙박/여가','안경/잡화','운세','사진관','반려동물','의류','자동차','꽃집','파티룸','기타'];
+const PIN_PLATFORM_CHIPS = ['전체','리뷰노트','강남맛집','디너의여왕','포포몬','레뷰','미블','서울오빠','포블로그','오마이블로그','아싸뷰','놀러와','링블','라미라미','구구다스','피클리'];
+const PC_CAT_VISIBLE = ['전체','음식점','카페','뷰티','헤어','문화','숙박/여가'];
+const PC_CAT_REST = PIN_CATEGORY_CHIPS.filter(c => !PC_CAT_VISIBLE.includes(c));
+const PC_CHIP_VISIBLE = 8;
+const CAT_ICON_SLUG = {
+  '음식점': 'food', '카페': 'cafe', '뷰티': 'beauty', '헤어': 'hair', '운동': 'fitness', '문화': 'culture',
+  '숙박/여가': 'hotel', '안경/잡화': 'bag', '운세': 'fortune', '사진관': 'camera', '반려동물': 'pet',
+  '의류': 'clothes', '자동차': 'car', '꽃집': 'flower', '파티룸': 'party', '기타': 'etc'
+};
+
+/* --- app.js에서 복사한 핀 빌더 --- */
+function pinParts(cat) { return CATEGORY_PINS[cat] || DEFAULT_PIN; }
+function getCategoryPin(cat) {
+  const p = pinParts(cat);
+  return `<svg class="map-pin-svg" width="34" height="34" viewBox="0 0 30 30" fill="none" xmlns="http://www.w3.org/2000/svg">`
+    + `<circle cx="15" cy="15" r="14" fill="#fff"/>`
+    + `<circle cx="15" cy="15" r="14.5" stroke="#000" stroke-opacity="0.08"/>`
+    + `<circle cx="15" cy="15" r="12" fill="${p.color}"/>` + p.icon + `</svg>`;
+}
+function getCategoryPinSelected(cat) {
+  const p = pinParts(cat);
+  return `<svg class="map-pin-svg" width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">`
+    + `<path d="M24 3.55675C28.5005 3.55684 32.8171 5.38047 36 8.63194H35.999C38.8639 11.5548 40.3793 14.8561 40.7793 18.3009C41.1758 21.7042 40.4635 25.0858 39.1445 28.212C36.533 34.4156 31.3755 40.005 26.457 43.631C25.7434 44.1586 24.8842 44.4444 24 44.4444C23.1152 44.4444 22.255 44.1583 21.541 43.63V43.629C16.6229 40.0028 11.4656 34.4127 8.85254 28.212C7.53549 25.0857 6.8255 21.7044 7.21973 18.2999V18.2989C7.61974 14.8559 9.13549 11.5565 12 8.63194L12.001 8.63097C15.1946 5.37825 19.5047 3.55254 24 3.55675Z" fill="${p.color}" stroke="#fff" stroke-width="1.77778"/>`
+    + `<g transform="translate(3 1) scale(1.4)">${p.icon}</g></svg>`;
+}
+function getGrayPin(cat) {
+  const p = pinParts(cat);
+  return `<svg class="map-pin-svg" width="34" height="34" viewBox="0 0 30 30" fill="none" xmlns="http://www.w3.org/2000/svg">`
+    + `<circle cx="15" cy="15" r="14" fill="#fff"/>`
+    + `<circle cx="15" cy="15" r="14.5" stroke="#000" stroke-opacity="0.08"/>`
+    + `<circle cx="15" cy="15" r="12" fill="#BABABA"/>`
+    + `<g opacity="0.5">${p.icon}</g></svg>`;
+}
+function catChipIconHtml(cat) {
+  const slug = CAT_ICON_SLUG[cat];
+  if (!slug) return '';
+  return `<img class="cat-chip-ic" src="image/ic_cat_${slug}.png" width="20" height="20" alt="">`;
+}
+function catChipHtml(cat, active) {
+  return `<button type="button" class="filter-chip${active ? ' active' : ''}" data-category-filter="${cat}">${catChipIconHtml(cat)}${cat}</button>`;
+}
+function platChipHtml(p, active) {
+  return `<button type="button" class="filter-chip${active ? ' active' : ''}" data-platform-filter="${p}">${p}</button>`;
+}
+function chipMoreBtnHtml() {
+  return `<button type="button" class="chip-more-btn" aria-label="더보기"><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="4.5" cy="10" r="1.6" fill="#1a6dff"/><circle cx="10" cy="10" r="1.6" fill="#1a6dff"/><circle cx="15.5" cy="10" r="1.6" fill="#1a6dff"/></svg></button>`;
+}
+
+/* ===== 렌더 ===== */
+const $ = s => document.querySelector(s);
+const html = (el, h) => { el.innerHTML = h; };
+
+// 색 스와치
+function swatch(name, hex, light) {
+  const textColor = light ? '#111' : '#fff';
+  return `<div class="sg-sw"><div class="sg-sw-chip" style="background:${hex}"></div><div class="sg-sw-meta"><div class="sg-sw-name">${name}</div><div class="sg-sw-hex">${hex}</div></div></div>`;
+}
+const GRAYS = [['Ink','#111111'],['Gray 333','#333333'],['Gray 555','#555555'],['Gray 777','#777777'],['Gray 999','#999999'],['Gray AAA','#aaaaaa'],['Gray BBB','#bbbbbb'],['Gray DDD','#dddddd'],['Gray EEE','#eeeeee']];
+html($('#swBrand'), swatch('Brand Red','#e82a2d') + GRAYS.map(([n,h]) => swatch(n, h, h === '#dddddd' || h === '#eeeeee')).join(''));
+html($('#swCategory'), PIN_CATEGORY_CHIPS.filter(c => c !== '전체').map(c => swatch(c, CATEGORY_PINS[c].color)).join(''));
+html($('#swPlatform'), Object.keys(PLATFORM_COLORS).map(p => swatch(p, PLATFORM_COLORS[p], PLATFORM_COLORS[p] === '#666666' ? false : false)).join(''));
+
+// 타이포 샘플
+const TYPES = [
+  ['타이틀 18 · 700', 'font-size:18px;font-weight:700', '매장 상세 제목'],
+  ['본문 16 · 400', 'font-size:16px;font-weight:400', 'PC 칩 / 입력 기본'],
+  ['본문 14 · 400', 'font-size:14px;font-weight:400', '설명 / 보조 텍스트'],
+  ['칩 13 · 500 (모바일)', 'font-size:13px;font-weight:500', '모바일 필터 칩'],
+  ['라벨 11 · 500', 'font-size:11px;font-weight:500', 'GNB 라벨'],
+  ['강조 700', 'font-size:16px;font-weight:700', '선택/활성 상태']
+];
+html($('#typeSamples'), TYPES.map(([label, css, use]) => `<div class="sg-type-row"><div class="sg-type-meta">${label}<br>${use}</div><div style="${css};font-family:'Pretendard',sans-serif">가나다 무협맵 AaBb 123</div></div>`).join(''));
+
+// 칩 — 전체 세트
+html($('#pcCatChips'), PC_CAT_VISIBLE.map(c => catChipHtml(c, c === '음식점')).join('') + chipMoreBtnHtml());
+html($('#pcPlatChips'), PIN_PLATFORM_CHIPS.slice(0, PC_CHIP_VISIBLE).map(p => platChipHtml(p, p === '전체')).join('') + chipMoreBtnHtml());
+html($('#mobCatChips'), PIN_CATEGORY_CHIPS.map(c => catChipHtml(c, c === '음식점')).join(''));
+html($('#chipCatAll'), '<div class="mobile-chips-row" style="overflow:visible;flex-wrap:wrap">' + PIN_CATEGORY_CHIPS.map(c => catChipHtml(c, c === '음식점')).join('') + '</div>');
+html($('#chipPlatAll'), '<div class="mobile-chips-row" style="overflow:visible;flex-wrap:wrap">' + PIN_PLATFORM_CHIPS.map(p => platChipHtml(p, p === '리뷰노트')).join('') + '</div>');
+
+// '···' 팝오버 (카테고리 나머지) — renderChipMorePopover와 동일 구조
+(function(){
+  const items = PC_CAT_REST;
+  const lrStart = items.length % 2 === 0 ? items.length - 2 : items.length - 1;
+  const cells = items.map((c, i) => `<button type="button" class="chip-more-item${c === '운동' ? ' active' : ''}${i >= lrStart ? ' chip-more-item--lastrow' : ''}" data-category-filter="${c}">${catChipIconHtml(c)}<span>${c}</span></button>`).join('');
+  html($('#morePopover'), cells);
+})();
+
+// 핀 — 카테고리 default
+html($('#pinCatDefault'), PIN_CATEGORY_CHIPS.filter(c => c !== '전체').map(c =>
+  `<div class="sg-tile"><div class="map-pin">${getCategoryPin(c)}</div><div class="sg-cap">${c}</div></div>`).join(''));
+
+// 핀 — 상태 비교 (음식점 기준)
+html($('#pinStates'),
+  `<div class="sg-tile"><div class="map-pin">${getCategoryPin('음식점')}</div><div class="sg-cap">default 34</div></div>`
+  + `<div class="sg-tile"><div class="map-pin map-pin-selected">${getCategoryPinSelected('음식점')}</div><div class="sg-cap">selected 48</div></div>`
+  + `<div class="sg-tile"><div class="map-pin">${getGrayPin('카페')}</div><div class="sg-cap">gray(후기만)</div></div>`
+  + `<div class="sg-tile"><div class="map-pin">${getCategoryPin('뷰티')}<span class="map-pin-rec"><span class="rec-thumb">👍</span>추천</span></div><div class="sg-cap">👍 .map-pin-rec</div></div>`);
+
+// 핀 — 플랫폼 (default + selected)
+html($('#pinPlatform'), PIN_PLATFORM_CHIPS.filter(p => PLATFORM_SLUG[p]).map(p => {
+  const slug = PLATFORM_SLUG[p];
+  return `<div class="sg-tile"><div class="map-pin"><img class="map-pin-svg" src="image/pin_plat_${slug}.png" width="34" height="34" alt=""></div><div class="sg-cap">${p}</div></div>`;
+}).join('')
++ `<div class="sg-tile" style="margin-left:12px"><div class="map-pin map-pin-selected"><img class="map-pin-svg map-pin-plat-sel" src="image/pin_plat_reviewnote_sel.png" width="48" height="48" alt=""></div><div class="sg-cap">selected 48</div></div>`);
+
+// 사이드바 카드 (sb-item) — app.js sidebarItemHtml 구조
+(function(){
+  const camps = [
+    { platform: '리뷰노트', content: '2인 디너 코스 체험권', dday: 'D-2', urgent: true },
+    { platform: '디너의여왕', content: '브런치 세트 2인', dday: 'D-6', urgent: false }
+  ];
+  const rows = camps.map(c => {
+    const color = PLATFORM_COLORS[c.platform] || '#666';
+    return `<div class="sb-campaign"><span class="sb-platform-tag" style="background:${color}29;color:${color}">${c.platform}</span><span class="sb-content">${c.content}</span><span class="sb-dday ${c.urgent ? 'urgent' : ''}">${c.dday}</span></div>`;
+  }).join('');
+  html($('#sbCardDemo'), `<div class="sb-item" style="cursor:default"><div class="sb-row-name"><span class="sb-name">무협상회 강남점</span></div><div class="sb-address">서울 강남구 테헤란로 123</div>${rows}</div>`);
+})();
+</script>
 </body>
 </html>
