@@ -553,7 +553,7 @@ function filterChannel(channel) {
   updateChannelChip();
   renderAll();
 }
-// 채널 칩(PC·모바일 공통) 라벨/아이콘/드롭다운 active 갱신. '전체'=라벨 "채널", 그 외=채널 아이콘만(라벨 숨김).
+// 채널 칩(PC·모바일 공통) 라벨/아이콘/드롭다운 active 갱신. '전체'=라벨 "채널"+캐럿, 그 외=채널 아이콘+캐럿(라벨 숨김).
 function updateChannelChip() {
   const ch = currentChannelFilter;
   const isAll = (ch === '전체');
@@ -567,10 +567,10 @@ function updateChannelChip() {
       if (lb) lb.hidden = false;
       if (cr) cr.style.display = '';   // SVG는 .hidden 반영이 불안정 → style.display로 토글
     } else if (CHANNEL_ICONS[ch]) {
-      // 선택: 아이콘만(라벨·캐럿 숨김)
+      // 선택: 아이콘 + 캐럿(라벨만 숨김) — 드롭다운 어포던스 유지
       if (ic) { ic.src = CHANNEL_ICONS[ch]; ic.alt = ch; ic.hidden = false; }
       if (lb) lb.hidden = true;
-      if (cr) cr.style.display = 'none';
+      if (cr) cr.style.display = '';
     }
   });
   document.querySelectorAll('#channelDropdown .ch-dropdown-item').forEach(it => it.classList.toggle('active', it.dataset.channel === ch));
