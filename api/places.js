@@ -985,17 +985,29 @@ module.exports = async function handler(req, res) {
         where.push('r.user_id = ?'); wargs.push(session.userId);
       }
       // 지역(시/도) 필터 — 매장 주소 접두. 정식명(경상남도)·축약(경남) 모두 매칭. '전체'=필터 없음.
+      // ⚠️ 전남+광주 통합(2026-07-01): 통합 후 주소가 "전남광주통합특별시 ○구/○시"로 저장됨(네이버 지오코딩).
+      //   통합특별시 안에서 '구'(동/서/남/북/광산구)=옛 광주, '시/군'(순천·여수·목포·담양…)=옛 전남.
+      //   → 광주 탭 = 통합특별시 5개 자치구 + 옛 '광주%', 전남 탭 = 통합특별시 시/군 + 옛 '전남/전라남도', 광주 자치구 제외.
+      //   ('경기 광주시'는 '경기'로 시작 → 광주 탭에 안 걸림)
+      const GWANGJU_GU = ['동구', '서구', '남구', '북구', '광산구'];
+      const guCond = GWANGJU_GU.map(g => `p.address LIKE '전남광주통합특별시 ${g}%' OR p.address LIKE '전남광주 ${g}%'`).join(' OR ');
       const REGION_PREFIX = {
-        '서울': ['서울'], '부산': ['부산'], '대구': ['대구'], '인천': ['인천'], '광주': ['광주'], '대전': ['대전'], '울산': ['울산'],
+        '서울': ['서울'], '부산': ['부산'], '대구': ['대구'], '인천': ['인천'], '대전': ['대전'], '울산': ['울산'],
         '세종': ['세종'], '경기': ['경기'], '강원': ['강원'],
-        '충북': ['충북', '충청북도'], '충남': ['충남', '충청남도'], '전북': ['전북', '전라북도'], '전남': ['전남', '전라남도'],
+        '충북': ['충북', '충청북도'], '충남': ['충남', '충청남도'], '전북': ['전북', '전라북도'],
         '경북': ['경북', '경상북도'], '경남': ['경남', '경상남도'], '제주': ['제주'],
       };
       const region = String(req.query.region || '').trim();
-      if (!mine && REGION_PREFIX[region]) {
-        const prefs = REGION_PREFIX[region];
-        where.push('(' + prefs.map(() => 'p.address LIKE ?').join(' OR ') + ')');
-        prefs.forEach(p => wargs.push(p + '%'));
+      if (!mine && region && region !== '전체') {
+        if (region === '광주') {
+          where.push(`(p.address LIKE '광주%' OR ${guCond})`);
+        } else if (region === '전남') {
+          where.push(`((p.address LIKE '전남%' OR p.address LIKE '전라남도%') AND NOT (${guCond}))`);
+        } else if (REGION_PREFIX[region]) {
+          const prefs = REGION_PREFIX[region];
+          where.push('(' + prefs.map(() => 'p.address LIKE ?').join(' OR ') + ')');
+          prefs.forEach(p => wargs.push(p + '%'));
+        }
       }
       const whereSql = where.join(' AND ');
       const totalRow = (await db.execute({
