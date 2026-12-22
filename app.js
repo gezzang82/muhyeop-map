@@ -597,9 +597,18 @@ function matchesNameFilter(place) {
 // 지역(행정구역) 필터 — 지역+카테고리/지역+키워드 검색에서 설정. 매장 주소가 그 시/군/구(또는 시/도)에 속한 것만 표시.
 //  뷰포트가 사각형이라 "인천 카페"에서 인접 서울·경기 카페가 핀으로 새던 것 방지(행정경계로 제한). 지오코딩 addressElements에서 키 추출.
 let _regionFilter = '';
+// 전남+광주 통합(2026-07-01): 주소가 "전남광주통합특별시 ○구/○시". 통합특별시 안에서 구=옛 광주, 시/군=옛 전남.
+const GWANGJU_GU = ['동구', '서구', '남구', '북구', '광산구'];
+function _isGwangjuGuAddr(addr) {  // addr = 공백 제거된 주소
+  return GWANGJU_GU.some(g => addr.includes('전남광주통합특별시' + g) || addr.includes('전남광주' + g));
+}
 function matchesRegionFilter(place) {
   if (!_regionFilter) return true;
-  return String(place.address || '').replace(/\s/g, '').includes(_regionFilter);
+  const addr = String(place.address || '').replace(/\s/g, '');
+  // 통합특별시를 시/도 단위로 검색("전남"/"광주광역시")하면 네이버가 둘 다 같은 SIDO로 반환 → 쿼리 의도로 분리
+  if (_regionFilter === '__GWANGJU__') return /^광주/.test(addr) || _isGwangjuGuAddr(addr);
+  if (_regionFilter === '__JEONNAM__') return (/^전남/.test(addr) || /^전라남도/.test(addr) || addr.includes('전남광주')) && !_isGwangjuGuAddr(addr);
+  return addr.includes(_regionFilter);
 }
 // 지역+카테고리 검색("인천 카페")의 카테고리 필터 — 칩(currentCategoryFilter) 대신 '내부 필터'로.
 //  → 검색창엔 "인천 카페" 유지, 카테고리 칩은 '전체'로 두고 내부적으로만 카페 매장만 표시(지역+키워드와 동일한 UX).
@@ -609,16 +618,24 @@ function matchesSearchCatFilter(place) {
   return (place.category || '기타') === _searchCatFilter;
 }
 // 지오코딩 결과에서 매칭키 추출: 시/군/구(SIGUGU) 우선(없으면 시/도 SIDO 약칭). 예: 인천→"인천", 부평구→"부평구".
-function regionMatchKey(it) {
+//  queryStr = 사용자가 입력한 지역부(통합특별시 광주/전남 의도 구분용).
+function regionMatchKey(it, queryStr) {
   const els = (it && it.addressElements) || [];
   const pick = (type) => {
     const e = els.find(x => Array.isArray(x.types) && x.types.includes(type));
     return e ? (e.shortName || e.longName || '') : '';
   };
   const sigugu = pick('SIGUGUN');  // 부평구·부천시·강남구 — 그대로 매칭(주소에 그대로 등장). ※네이버 타입명은 SIGUGUN
+  const sido = pick('SIDO').replace(/\s/g, '');
+  // ⚠️ 전남+광주 통합: "전남"·"전라남도"·"광주광역시"가 전부 SIDO="전남광주통합특별시"(SIGUGUN 없음)로 옴
+  //    → 통째 매칭하면 광주+전남이 섞임. 쿼리에 '광주'만 있으면 광주(자치구), 그 외/전남이면 전남(시군, 광주 제외).
+  if (/전남광주/.test(sido) && !sigugu) {
+    const q = String(queryStr || '').replace(/\s/g, '');
+    if (/광주/.test(q) && !/전남|전라/.test(q)) return '__GWANGJU__';
+    return '__JEONNAM__';
+  }
   if (sigugu) return sigugu.replace(/\s/g, '');
   // 시/도만: 어미 제거해 약칭 stem으로(인천광역시→인천, 전북특별자치도→전북, 경기도→경기) — 주소 표기 변형에 견고
-  const sido = pick('SIDO').replace(/\s/g, '');
   return sido.replace(/(특별자치도|특별자치시|특별시|광역시|도|시)$/, '');
 }
 // PC/모바일 카테고리 칩 라벨·활성상태 갱신(아이콘 없이 텍스트만)
@@ -3571,7 +3588,7 @@ async function tryRegionCategorySearch(query) {
             clearSearchPin();  // 검색 핀만 제거(검색어는 유지 — "인천 순대국"과 동일 UX)
             // 카테고리를 '칩'이 아닌 '내부 필터'로: 검색창엔 "인천 카페" 유지, 카테고리 칩은 전체.
             _searchCatFilter = hit.cat;
-            _regionFilter = regionMatchKey(it);  // 행정구역 밖(뷰포트에 걸친 인접 지역) 핀 제외
+            _regionFilter = regionMatchKey(it, regionPart);  // 행정구역 밖(뷰포트에 걸친 인접 지역) 핀 제외
             _nameFilter = '';
             currentCategoryFilter = '';  // 카테고리 칩 = 전체
             updateCategoryChip(); updateCategoryChipActive();
@@ -3618,7 +3635,7 @@ async function tryRegionNameKeyword(query) {
   const anyMatch = places.some(p => !p.hidden && String(p.name || '').replace(/\s/g, '').toLowerCase().includes(keyword));
   if (!anyMatch) return false;                        // 전국적으로 매칭 0 → 일반 폴백에 맡김
   _nameFilter = keyword;
-  _regionFilter = regionMatchKey(geo);                 // 행정구역 밖(뷰포트에 걸친 인접 지역) 핀 제외
+  _regionFilter = regionMatchKey(geo, regionStr);      // 행정구역 밖(뷰포트에 걸친 인접 지역) 핀 제외
   currentCategoryFilter = '';                          // 이름필터 모드에선 카테고리 필터 해제(혼선 방지)
   updateCategoryChip(); updateCategoryChipActive();
   clearSearchPin();
