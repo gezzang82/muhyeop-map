@@ -544,15 +544,36 @@ function getActiveCampaigns(placeId) {
   return getActiveByPlaceMap().get(placeId) || [];
 }
 
+// 채널 필터 — 독립 축(보기모드 카테고리/플랫폼과 무관). getActiveByPlaceMap이 채널 비매칭 캠페인을 제외하므로
+//  채널 변경 시 활성캐시 무효화만 하면 마커/사이드바(hasActiveCampaign 경유)에 자동 AND로 반영됨.
 function filterChannel(channel) {
-  resetMapSearch();  // 칩스 누르면 검색 핀·FAB 제거 + 검색어 리셋
+  resetMapSearch();  // 칩 선택 시 검색 핀·FAB 제거 + 검색어 리셋(카테고리/플랫폼 필터와 동일)
   currentChannelFilter = channel;
   invalidateActiveCache();
-  document.querySelectorAll('.filter-chip[data-channel]').forEach(btn => {
-    const ch = btn.dataset.channel || btn.textContent.replace(/\s/g, '');
-    btn.classList.toggle('active', ch === channel);
-  });
+  updateChannelChip();
   renderAll();
+}
+// 채널 칩(PC·모바일 공통) 라벨/아이콘/드롭다운 active 갱신. '전체'=라벨 "채널", 그 외=채널 아이콘만(라벨 숨김).
+function updateChannelChip() {
+  const ch = currentChannelFilter;
+  const isAll = (ch === '전체');
+  document.querySelectorAll('.filter-chip[data-channel-chip]').forEach(btn => {
+    const ic = btn.querySelector('.ch-chip-ic');
+    const lb = btn.querySelector('.ch-chip-label');
+    const cr = btn.querySelector('.cat-chip-caret');
+    if (isAll) {
+      // 미선택: "채널 ⌄"(텍스트+캐럿) — 드롭다운 어포던스 유지
+      if (ic) { ic.hidden = true; ic.removeAttribute('src'); }
+      if (lb) lb.hidden = false;
+      if (cr) cr.style.display = '';   // SVG는 .hidden 반영이 불안정 → style.display로 토글
+    } else if (CHANNEL_ICONS[ch]) {
+      // 선택: 아이콘만(라벨·캐럿 숨김)
+      if (ic) { ic.src = CHANNEL_ICONS[ch]; ic.alt = ch; ic.hidden = false; }
+      if (lb) lb.hidden = true;
+      if (cr) cr.style.display = 'none';
+    }
+  });
+  document.querySelectorAll('#channelDropdown .ch-dropdown-item').forEach(it => it.classList.toggle('active', it.dataset.channel === ch));
 }
 
 // ===== 카테고리 필터 (칩 → 바텀시트, 제보폼 카테고리 시트 재사용) =====
@@ -816,6 +837,56 @@ function _closeCatDropdownOutside(e) {
 function pickCategoryDropdown(cat) {
   applyCategoryFilter(cat === '전체' ? '' : cat);
   closeCategoryDropdown();
+}
+
+// ===== 채널 필터: PC=칩 아래 드롭다운 / 모바일=바텀시트(숨은 select #filterChannel 재사용) =====
+function openChannelFilter() {
+  const sel = document.getElementById('filterChannel');
+  if (sel) sel.value = currentChannelFilter || '전체';
+  openSelectSheet('filterChannel', '채널');
+}
+let _chDropMapLsnrs = [];   // 지도 이벤트 리스너(열릴 때 등록, 닫을 때 해제) — 네이버 지도 클릭은 document로 전파 안 됨
+function toggleChannelDropdown(e) {
+  if (e) e.stopPropagation();
+  const dd = document.getElementById('channelDropdown');
+  if (!dd) return;
+  if (dd.hidden) {
+    const cur = currentChannelFilter || '전체';
+    dd.querySelectorAll('.ch-dropdown-item').forEach(it => it.classList.toggle('active', it.dataset.channel === cur));
+    // position:fixed라 칩 위치를 재서 top/left 지정(pc-chips-row overflow 클립 회피)
+    const chip = document.querySelector('.pc-chips-row .filter-chip--channel');
+    if (chip) { const r = chip.getBoundingClientRect(); dd.style.top = (r.bottom + 8) + 'px'; dd.style.left = r.left + 'px'; }
+    dd.hidden = false;
+    chip?.classList.add('dropdown-open');
+    setTimeout(() => document.addEventListener('click', _closeChannelDropdownOutside), 0);
+    try {
+      if (window.map && window.naver && naver.maps) {
+        ['click', 'dragstart', 'zoom_changed'].forEach(ev => {
+          _chDropMapLsnrs.push(naver.maps.Event.addListener(map, ev, closeChannelDropdown));
+        });
+      }
+    } catch (err) {}
+  } else {
+    closeChannelDropdown();
+  }
+}
+function closeChannelDropdown() {
+  const dd = document.getElementById('channelDropdown');
+  if (dd) dd.hidden = true;
+  document.querySelector('.pc-chips-row .filter-chip--channel')?.classList.remove('dropdown-open');
+  document.removeEventListener('click', _closeChannelDropdownOutside);
+  if (_chDropMapLsnrs.length) {
+    _chDropMapLsnrs.forEach(l => { try { naver.maps.Event.removeListener(l); } catch (e) {} });
+    _chDropMapLsnrs = [];
+  }
+}
+function _closeChannelDropdownOutside(e) {
+  if (e.target.closest && e.target.closest('.ch-chip-wrap')) return;
+  closeChannelDropdown();
+}
+function pickChannelDropdown(channel) {
+  filterChannel(channel);
+  closeChannelDropdown();
 }
 
 function hasActiveCampaign(placeId) {
@@ -1366,8 +1437,6 @@ function closeBannerPopup() {
   document.getElementById('bannerPopupOverlay').classList.remove('show');
   // 이벤트 팝업을 닫은 직후 = 알림 소프트 프롬프트 띄우기 좋은 순간(iOS 토큰 확보). 배너 탭→공지로 간 경우엔
   //  오버레이가 떠 있어 maybePromptPush가 알아서 스킵하고 다음 기회로 미룬다.
-  // 핀 보기 토글 코칭마크(모바일 1회)를 먼저 띄우고, 그게 뜨면 push는 _pushPromptBlocked로 보류됐다 코치 닫힐 때 이어짐.
-  setTimeout(function () { try { maybeShowPinViewCoach(); } catch (e) {} }, 600);
   setTimeout(function () { try { maybePromptPush(); } catch (e) {} }, 800);
 }
 
@@ -10173,7 +10242,7 @@ async function initPush() {
 //  → 좋은 순간(이벤트 팝업 닫은 직후 등)에 '소프트 프리프롬프트'를 1회만 띄우고, 동의한 사람만 OS 권한을 요청
 //    (OS 원샷 팝업을 무관심 유저에게 낭비하지 않는 iOS 권장 패턴). '나중에'/닫기는 다시 안 물음.
 function _pushPromptBlocked() {
-  const sel = ['#bannerPopupOverlay.show', '#alertPopupOverlay.open', '#noticeOverlay.open', '#noticeDetailOverlay.open', '.modal-overlay.open', '.mobile-sheet.show', '#pinViewCoach:not([hidden])'];
+  const sel = ['#bannerPopupOverlay.show', '#alertPopupOverlay.open', '#noticeOverlay.open', '#noticeDetailOverlay.open', '.modal-overlay.open', '.mobile-sheet.show'];
   try { return sel.some(s => document.querySelector(s)); } catch (e) { return false; }
 }
 
@@ -10247,59 +10316,6 @@ async function maybePromptPush() {
     }
   });
 }
-// ===== 핀 보기 모드 토글 첫 실행 코칭마크 (모바일 전용·최초 1회, Figma 2501:15) =====
-// 홈 지도의 세그먼트 토글[카테고리|플랫폼]을 스포트라이트+툴팁으로 1회 안내. 딤 탭/'알겠어요'로 닫고 localStorage 기록.
-function _isHomeTabActive() {
-  try {
-    if (document.body.classList.contains('tab-active')) return false;   // 전체화면 탭(내장소/커뮤니티/MY)
-    const a = document.querySelector('.gnb-tab.active');
-    return !!a && a.getAttribute('data-tab') === 'home';                 // 즐겨찾기 등 제외, 홈만
-  } catch (e) { return false; }
-}
-// 코칭마크 스포트라이트/툴팁을 토글(rect) 기준으로 배치
-function positionPinViewCoach(r) {
-  const spot = document.getElementById('coachSpotlight');
-  const tip = document.getElementById('coachTip');
-  const arrow = document.getElementById('coachTipArrow');
-  if (!spot || !tip || !arrow) return;
-  const pad = 6;
-  spot.style.top = (r.top - pad) + 'px';
-  spot.style.left = (r.left - pad) + 'px';
-  spot.style.width = (r.width + pad * 2) + 'px';
-  spot.style.height = (r.height + pad * 2) + 'px';
-  spot.style.borderRadius = ((r.height + pad * 2) / 2) + 'px';
-  tip.style.top = (r.bottom + pad + 10) + 'px';   // 스포트라이트 아래 + 화살표 공간
-  // 화살표가 토글 중앙 x를 가리키게(.coach-tip이 left:16이라 그만큼 빼고, 화살표 반폭 9 보정). 카드 안쪽으로 클램프.
-  const cx = r.left + r.width / 2;
-  let aLeft = cx - 16 - 9;
-  aLeft = Math.max(14, Math.min(aLeft, window.innerWidth - 16 - 16 - 18 - 14));
-  arrow.style.left = aLeft + 'px';
-}
-function maybeShowPinViewCoach() {
-  try {
-    if (!isMobileView()) return;                                  // 모바일 전용(PC 제외)
-    if (localStorage.getItem('mh_coach_pinview') === '1') return; // 이미 1회 봤으면 절대 재노출 안 함
-    if (!_isHomeTabActive()) return;                              // 홈 탭에서만
-    if (_pushPromptBlocked()) return;                             // 다른 오버레이/모달/시트/이벤트팝업 떠 있으면 보류
-    const seg = document.querySelector('.mobile-chips-row .pin-view-seg');
-    if (!seg) return;
-    const r = seg.getBoundingClientRect();
-    if (!r.width || r.bottom <= 0 || r.top >= window.innerHeight) return;  // 화면에 안 보이면 보류
-    const ov = document.getElementById('pinViewCoach');
-    if (!ov) return;
-    positionPinViewCoach(r);
-    ov.hidden = false;
-  } catch (e) {}
-}
-function dismissPinViewCoach(e, viaBtn) {
-  // 딤 영역 탭 또는 '알겠어요' 버튼 → 닫고 1회성 기록. (버튼/딤 어느 쪽이든 동일 처리)
-  try { localStorage.setItem('mh_coach_pinview', '1'); } catch (ex) {}
-  const ov = document.getElementById('pinViewCoach');
-  if (ov) ov.hidden = true;
-  // 코치가 가렸던 '첫 실행' 다음 단계(앱 푸시 소프트 프롬프트, 앱 전용)를 이어서 시도 — 웹에선 no-op.
-  setTimeout(function () { try { maybePromptPush(); } catch (ex) {} }, 400);
-}
-
 // 내 장소 알림 ON 저장 시: 네이티브면 OS 알림 권한 맥락요청 + FCM 토큰 등록(로그인 상태라 user_id 귀속).
 //  발송 대상은 서버가 user_places.alarm_enabled로 직접 조회 → 여기선 '권한+토큰'만 확보. 반환=권한 허용 여부.
 async function ensurePushForMyPlaceAlarm() {
@@ -10438,8 +10454,6 @@ window.addEventListener('load', async function() {
   initPush(); // 앱 푸시 초기화(네이티브만, 백그라운드)
   // 부팅 폴백: 이벤트 팝업이 없는(오늘 그만 보기 등) 유저도 알림 소프트 프롬프트를 받도록 한 번 시도.
   //  팝업/시트가 떠 있으면 maybePromptPush가 스킵(플래그 안 세움) → closeBannerPopup 등 다음 기회에 뜸.
-  // 핀 보기 토글 코칭마크 부팅 폴백(이벤트 팝업 없는 유저도 1회 안내) — push보다 먼저 시도해 코치가 뜨면 push는 보류.
-  setTimeout(function () { try { maybeShowPinViewCoach(); } catch (e) {} }, 3500);
   setTimeout(function () { try { maybePromptPush(); } catch (e) {} }, 5000);
   initNativeKeyboard(); // 키보드 올라올 때 웹뷰 밀림 방지 + 포커스 입력 키보드 위로 스크롤(네이티브만)
 });
@@ -10447,17 +10461,6 @@ window.addEventListener('load', async function() {
 let _prevIsMobile = isMobileView();
 window.addEventListener('resize', function() {
   const isMobile = isMobileView();
-
-  // 코칭마크가 떠 있으면: 모바일 유지면 토글 위치로 재배치, PC로 바뀌었으면 닫음(모바일 전용)
-  try {
-    const coach = document.getElementById('pinViewCoach');
-    if (coach && !coach.hidden) {
-      const seg = isMobile ? document.querySelector('.mobile-chips-row .pin-view-seg') : null;
-      const r = seg && seg.getBoundingClientRect();
-      if (r && r.width) positionPinViewCoach(r);
-      else coach.hidden = true;   // PC 전환/토글 사라짐 → 닫기(1회성 플래그는 건드리지 않음=다음 기회 재시도)
-    }
-  } catch (e) {}
 
   if (!_prevIsMobile && isMobile) {
     // PC → 모바일: pc-report-mode 해제
@@ -10609,6 +10612,13 @@ function pickSelectItem(selectId, value, label) {
   // 지도 카테고리 필터: 값 세팅 후 필터 적용하고 시트 닫기(이 select는 트리거 Value 엘리먼트가 없음)
   if (selectId === 'filterCategory') {
     applyCategoryFilter(value);
+    closeSelectSheet();
+    return;
+  }
+
+  // 지도 채널 필터(모바일 바텀시트)
+  if (selectId === 'filterChannel') {
+    filterChannel(value);
     closeSelectSheet();
     return;
   }

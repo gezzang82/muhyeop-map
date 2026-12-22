@@ -25,7 +25,7 @@
   <link rel="apple-touch-icon" href="image/favicon-180.png">
   <link rel="manifest" href="site.webmanifest">
   <meta name="theme-color" content="#F51122">
-  <link rel="stylesheet" href="style.css?v=329">
+  <link rel="stylesheet" href="style.css?v=330">
   <link rel="preconnect" href="https://cdn.jsdelivr.net">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
   <script>
@@ -673,6 +673,22 @@
       <!-- 핀 보기 모드 세그먼트(카테고리|플랫폼) + 인라인 칩 (Figma 2482:67959). 칩은 app.js buildFilterChips가 채움.
            (구 채널칩 블로그/클립/인스타/릴스/유튜브는 제거 — filterChannel 로직은 재사용 대비 app.js에 유지) -->
       <div class="pc-chips-row">
+        <!-- 채널 드롭다운(맨 앞, 독립 축: 카테고리/플랫폼 보기모드와 무관하게 AND로 겹침). 선택 시 라벨→채널 아이콘. (Figma 2482:67926/68150) -->
+        <div class="ch-chip-wrap">
+          <button type="button" class="filter-chip filter-chip--channel" data-channel-chip onclick="toggleChannelDropdown(event)">
+            <img class="ch-chip-ic" width="20" height="20" alt="" hidden>
+            <span class="ch-chip-label">채널</span>
+            <svg class="cat-chip-caret" width="10" height="6" viewBox="0 0 10 6" fill="none"><path d="M1 1L5 5L9 1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <div class="cat-dropdown ch-dropdown" id="channelDropdown" hidden>
+            <div class="cat-dropdown-item ch-dropdown-item active" data-channel="전체" onclick="pickChannelDropdown('전체')">전체</div>
+            <div class="cat-dropdown-item ch-dropdown-item" data-channel="블로그" onclick="pickChannelDropdown('블로그')"><img src="image/ic_naver_blog_20.png" width="20" height="20" alt="">블로그</div>
+            <div class="cat-dropdown-item ch-dropdown-item" data-channel="클립" onclick="pickChannelDropdown('클립')"><img src="image/ic_clip_20.png" width="20" height="20" alt="">클립</div>
+            <div class="cat-dropdown-item ch-dropdown-item" data-channel="인스타그램" onclick="pickChannelDropdown('인스타그램')"><img src="image/ic_instagram_20.png" width="20" height="20" alt="">인스타그램</div>
+            <div class="cat-dropdown-item ch-dropdown-item" data-channel="릴스" onclick="pickChannelDropdown('릴스')"><img src="image/ic_reels_20.png" width="20" height="20" alt="">릴스</div>
+            <div class="cat-dropdown-item ch-dropdown-item" data-channel="유튜브" onclick="pickChannelDropdown('유튜브')"><img src="image/ic_youtube_20.png" width="20" height="20" alt="">유튜브</div>
+          </div>
+        </div>
         <div class="pin-view-seg" role="group" aria-label="핀 보기 모드">
           <button type="button" class="pin-view-seg-btn active" data-mode="category" onclick="setPinViewMode('category')">카테고리</button>
           <button type="button" class="pin-view-seg-btn" data-mode="platform" onclick="setPinViewMode('platform')">플랫폼</button>
@@ -701,6 +717,12 @@
       </div>
       <!-- 핀 보기 모드 세그먼트 + 인라인 칩 (칩은 app.js buildFilterChips가 채움) -->
       <div class="mobile-chips-row">
+        <!-- 채널 칩(맨 앞, 탭하면 바텀시트). 선택 시 라벨→채널 아이콘. 카테고리/플랫폼 보기모드와 독립 AND -->
+        <button type="button" class="filter-chip filter-chip--channel" data-channel-chip onclick="openChannelFilter()">
+          <img class="ch-chip-ic" width="16" height="16" alt="" hidden>
+          <span class="ch-chip-label">채널</span>
+          <svg class="cat-chip-caret" width="10" height="6" viewBox="0 0 10 6" fill="none"><path d="M1 1L5 5L9 1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
         <div class="pin-view-seg" role="group" aria-label="핀 보기 모드">
           <button type="button" class="pin-view-seg-btn active" data-mode="category" onclick="setPinViewMode('category')">카테고리</button>
           <button type="button" class="pin-view-seg-btn" data-mode="platform" onclick="setPinViewMode('platform')">플랫폼</button>
@@ -1277,6 +1299,16 @@
     <option value="기타">기타</option>
   </select>
 
+  <!-- 지도 채널 필터용 숨은 select(모바일 바텀시트 재사용) -->
+  <select id="filterChannel" style="display:none">
+    <option value="전체">전체 채널</option>
+    <option value="블로그">블로그</option>
+    <option value="클립">클립</option>
+    <option value="인스타그램">인스타그램</option>
+    <option value="릴스">릴스</option>
+    <option value="유튜브">유튜브</option>
+  </select>
+
   <!-- 모바일 바텀시트 -->
   <div id="mobileSheet" class="mobile-sheet">
     <div class="mobile-sheet-handle-wrap" onclick="closeMobileSheet()">
@@ -1509,18 +1541,6 @@
     </div>
   </div>
 
-  <!-- 핀 보기 모드 토글 첫 실행 코칭마크 (모바일 전용·최초 1회, app.js maybeShowPinViewCoach / Figma 2501:15) -->
-  <div id="pinViewCoach" class="coach-overlay" hidden onclick="dismissPinViewCoach(event)">
-    <div class="coach-spotlight" id="coachSpotlight"></div>
-    <div class="coach-tip" id="coachTip">
-      <div class="coach-tip-arrow" id="coachTipArrow"></div>
-      <div class="coach-tip-card">
-        <div class="coach-tip-title">핀을 원하는 대로 보세요</div>
-        <div class="coach-tip-desc">카테고리별 · 플랫폼별로 지도 핀을 바꿔 볼 수 있어요</div>
-        <button type="button" class="coach-tip-btn" onclick="dismissPinViewCoach(event, true)">알겠어요</button>
-      </div>
-    </div>
-  </div>
 
   <!-- 모바일웹 앱 설치 안내 팝업 (mweb 전용, app.js maybeShowAppInstall) -->
   <div id="appInstallPopup" class="aip-overlay" style="display:none" role="dialog" aria-label="무협맵 앱 설치 안내" aria-hidden="true">
@@ -1638,7 +1658,7 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/bodymovin/5.12.2/lottie.min.js"></script>
-  <script src="app.js?v=355"></script>
+  <script src="app.js?v=356"></script>
   <!-- Vercel Web Analytics 제거(2026-11-05): 자체 방문집계(site_daily/?visit=1)와 중복이라 Web Analytics Events 비용만 발생 → 삭제 -->
 
 </body>
