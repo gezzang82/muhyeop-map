@@ -1781,6 +1781,7 @@ function createInfoContent(place) {
             <span class="iw-name">${place.name}</span>
             ${favStarHtml(place.id)}
           </div>
+          <span class="iw-share-link" onclick="sharePlace(${place.id})">공유</span>
           <span class="iw-report-link" onclick="openReportModalForPlace(${place.id})">신고하기</span>
           <button class="pc-card-close" onclick="closePcCard()">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -1901,6 +1902,7 @@ function createMobileDetailContent(place) {
             <span class="detail-name">${place.name}</span>
             ${favStarHtml(place.id)}
           </div>
+          <span class="detail-share-link" onclick="sharePlace(${place.id})">공유</span>
           <span class="detail-report-link" onclick="openReportModalForPlace(${place.id})">신고하기</span>
         </div>
         <div class="detail-address detail-name-link" onclick="openNaverMapByPlace(${place.id})">
@@ -1947,6 +1949,19 @@ function _defaultDetailTab(place) {
   if (_forceReviewTab) return 'review';
   if (_forceCampaignTab) return 'campaign';          // 피드 hasActive → 바로 캠페인 탭(캠페인 미로드여도)
   return getActiveCampaigns(place.id).length ? 'campaign' : 'review';
+}
+// 매장 상세 공유 — /p/{id}(서버렌더 SEO 페이지, OG 제목·설명·썸네일 리치) 링크를
+//  native share(모바일·앱)로, 없으면 클립보드 복사. 홈 URL 공유 시 미리보기가 뭉개지던 문제 해소.
+async function sharePlace(placeId) {
+  const p = (typeof places !== 'undefined') ? places.find(x => x.id === placeId) : null;
+  const name = p ? p.name : '무협맵';
+  const url = `https://muhyeop.com/p/${placeId}`;
+  if (navigator.share) {
+    try { await navigator.share({ title: name, text: `${name} · 무협맵에서 협찬·후기 보기`, url }); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; /* 사용자 취소면 종료, 그 외엔 복사 폴백 */ }
+  }
+  try { await navigator.clipboard.writeText(url); showToast('링크를 복사했어요'); }
+  catch (e) { showToast(url); }
 }
 function detailTabsHtml(place) {
   const def = _defaultDetailTab(place);

@@ -1761,6 +1761,7 @@ body.tab-active .appdl-banner { display: none !important; }
 .iw-name-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
 .iw-name-text-group { display: flex; flex: 1; min-width: 0; gap: 8px; align-items: center; }
 .iw-report-link { font-size: 13px; color: #777; text-decoration: underline; cursor: pointer; flex-shrink: 0; }
+.iw-share-link { font-size: 13px; color: #777; text-decoration: underline; cursor: pointer; flex-shrink: 0; }
 .iw-name-link { cursor: pointer; gap: 6px; }
 .iw-name-link-icon { flex-shrink: 0; display: block; }
 .iw-name {
@@ -3096,6 +3097,7 @@ body.pc-about-mode #aboutOverlay .intro-legal li { font-size: 14px; }
   .detail-name-row { display: flex; align-items: flex-start; gap: 8px; padding: 3px 0; }
   .detail-name-text-group { display: flex; flex: 1; min-width: 0; align-items: center; gap: 6px; }
   .detail-report-link { font-size: 13px; color: #777; text-decoration: underline; cursor: pointer; flex-shrink: 0; margin-top: 2px; }
+  .detail-share-link { font-size: 13px; color: #777; text-decoration: underline; cursor: pointer; flex-shrink: 0; margin-top: 2px; }
   .detail-name-link { cursor: pointer; gap: 6px; }
   .detail-name-link-icon { flex-shrink: 0; display: block; margin-top: 2px; }
   .detail-name {
