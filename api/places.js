@@ -117,6 +117,20 @@ const SEO_BASE = 'https://muhyeop.com';
 // SEO 허브 지역(지역 페이지 상호 내부링크용): 활성 협찬 많고 '고유 이름'인 시군구 위주(중구/서구 등 모호명 제외).
 //  지역 페이지끼리 연결해 구글 크롤 확산 + 권위 전달. (sigunguOf가 내는 이름과 동일 표기여야 링크 유효)
 const SEO_HUB_REGIONS = ['강남구', '마포구', '송파구', '서초구', '영등포구', '광진구', '성동구', '종로구', '관악구', '분당구', '제주시', '해운대구', '부산진구', '수성구', '남양주시', '평택시'];
+// 지역×카테고리 롱테일 SEO 페이지(/r/{지역}/{업종}). 검색량 많은 업종만 — URL 슬러그 ↔ DB category ↔ 표시 라벨.
+const SEO_CAT_LIST = [
+  { slug: '맛집', cat: '음식점', label: '맛집' },
+  { slug: '카페', cat: '카페', label: '카페' },
+  { slug: '뷰티', cat: '뷰티', label: '뷰티' },
+  { slug: '헤어', cat: '헤어', label: '헤어' },
+  { slug: '숙박', cat: '숙박/여가', label: '숙박·여가' },
+  { slug: '문화', cat: '문화', label: '문화' },
+  { slug: '운동', cat: '운동', label: '운동' },
+  { slug: '사진관', cat: '사진관', label: '사진관' },
+];
+const SEO_CAT_BY_KEY = {};   // URL 입력(슬러그 또는 DB명) → {slug,cat,label}
+const SEO_CAT_BY_DBCAT = {}; // DB category → {slug,cat,label}
+for (const c of SEO_CAT_LIST) { SEO_CAT_BY_KEY[c.slug] = c; SEO_CAT_BY_KEY[c.cat] = c; SEO_CAT_BY_DBCAT[c.cat] = c; }
 function seoEsc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 function seoToday() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 function sigunguOf(addr) {
@@ -195,11 +209,19 @@ async function renderSeo(req, res, db) {
     res.setHeader('Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=172800');
     // 매장별 최신 후기 등록일(rev_last)을 lastmod로 → 새 후기 올라오면 구글이 그 매장 페이지를 더 빨리 재크롤.
     //  후기 없는(활성 협찬만) 매장은 lastmod 생략(구글 크롤 휴리스틱에 맡김). idx_reviews_place_id(place_id,hidden,id)로 매장당 소량 스캔.
-    const rows = (await db.execute({ sql: `SELECT p.id, p.address, (SELECT MAX(r.created_at) FROM reviews r WHERE r.place_id=p.id AND COALESCE(r.hidden,0)=0) AS rev_last FROM places p WHERE COALESCE(p.hidden,0)=0 AND ((${activeSub}) OR (${reviewSub}))`, args: [today] })).rows;
+    const rows = (await db.execute({ sql: `SELECT p.id, p.address, p.category, (${activeSub}) AS is_active, (SELECT MAX(r.created_at) FROM reviews r WHERE r.place_id=p.id AND COALESCE(r.hidden,0)=0) AS rev_last FROM places p WHERE COALESCE(p.hidden,0)=0 AND ((${activeSub}) OR (${reviewSub}))`, args: [today, today] })).rows;
     const regions = new Set();
-    for (const r of rows) { const sg = sigunguOf(r.address); if (sg) regions.add(sg); }
+    const catPair = {};  // "지역\u0000슬러그" → 활성 매장수 (롱테일 /r/{지역}/{업종})
+    for (const r of rows) {
+      const sg = sigunguOf(r.address); if (!sg) continue;
+      regions.add(sg);
+      if (r.is_active) { const ci = SEO_CAT_BY_DBCAT[r.category]; if (ci) { const k = sg + '\u0000' + ci.slug; catPair[k] = (catPair[k] || 0) + 1; } }
+    }
+    // 활성 3곳 이상 조합만(얇은·noindex 페이지는 사이트맵 제외)
+    const catPairUrls = Object.entries(catPair).filter(([, c]) => c >= 3).map(([k]) => { const [sg, slug] = k.split('\u0000'); return `<url><loc>${SEO_BASE}/r/${encodeURIComponent(sg)}/${encodeURIComponent(slug)}</loc><changefreq>daily</changefreq></url>`; });
     const urls = ['/', '/privacy.html', '/terms.html'].map(u => `<url><loc>${SEO_BASE}${u}</loc></url>`)
       .concat([...regions].map(rg => `<url><loc>${SEO_BASE}/r/${encodeURIComponent(rg)}</loc><changefreq>daily</changefreq></url>`))
+      .concat(catPairUrls)
       .concat(rows.map(r => `<url><loc>${SEO_BASE}/p/${r.id}</loc>${r.rev_last ? `<lastmod>${String(r.rev_last).slice(0, 10)}</lastmod>` : ''}</url>`));
     res.status(200).send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>`);
     return;
@@ -211,27 +233,39 @@ async function renderSeo(req, res, db) {
   if (type === 'region') {
     const region = String(req.query.region || '').slice(0, 20);
     if (!region) { res.status(404).send(seoNotFound()); return; }
+    // 지역×카테고리 롱테일(/r/{지역}/{업종}) — cat 있으면 업종 필터. 미지원 업종이면 404.
+    const catKey = String(req.query.cat || '').slice(0, 20);
+    const catInfo = catKey ? SEO_CAT_BY_KEY[catKey] : null;
+    if (catKey && !catInfo) { res.status(404).send(seoNotFound()); return; }
+    const catLabel = catInfo ? catInfo.label : '';
     const rows = (await db.execute({
       sql: `SELECT p.id,p.name,p.category,c.platform,c.deadline FROM campaigns c JOIN places p ON p.id=c.place_id
-            WHERE COALESCE(p.hidden,0)=0 AND COALESCE(c.hidden,0)=0 AND p.address LIKE ?
+            WHERE COALESCE(p.hidden,0)=0 AND COALESCE(c.hidden,0)=0 AND p.address LIKE ?${catInfo ? ' AND p.category=?' : ''}
               AND (c.deadline='' OR c.deadline IS NULL OR c.deadline>=?)
             ORDER BY (c.deadline='' OR c.deadline IS NULL) ASC, c.deadline ASC LIMIT 150`,
-      args: [`%${region}%`, today],
+      args: catInfo ? [`%${region}%`, catInfo.cat, today] : [`%${region}%`, today],
     })).rows;
     const seen = new Set(), items = [];
     for (const r of rows) { if (seen.has(r.id)) continue; seen.add(r.id); items.push(r); }
     const n = items.length;
-    const title = `${region} 체험단·협찬${n ? ` ${n}곳` : ''} | 무협맵`;
-    const desc = `${region}에서 모집 중인 무료 체험단·협찬 ${n}곳. 맛집·카페·뷰티·숙박 등 ${region} 협찬을 무협맵 지도에서 한눈에.`;
-    const canonical = `${SEO_BASE}/r/${encodeURIComponent(region)}`;
+    const kw = catInfo ? `${region} ${catLabel}` : region;
+    const title = `${kw} 체험단·협찬${n ? ` ${n}곳` : ''} | 무협맵`;
+    const desc = catInfo
+      ? `${region}에서 모집 중인 ${catLabel} 무료 체험단·협찬 ${n}곳. ${region} ${catLabel} 협찬을 무협맵 지도에서 한눈에.`
+      : `${region}에서 모집 중인 무료 체험단·협찬 ${n}곳. 맛집·카페·뷰티·숙박 등 ${region} 협찬을 무협맵 지도에서 한눈에.`;
+    const canonical = catInfo ? `${SEO_BASE}/r/${encodeURIComponent(region)}/${encodeURIComponent(catInfo.slug)}` : `${SEO_BASE}/r/${encodeURIComponent(region)}`;
     const list = items.map(r => `<li><a href="${SEO_BASE}/p/${r.id}">${seoEsc(r.name)}</a> <span class="tag">${seoEsc(r.category || '기타')}</span>${r.platform ? `<span class="tag">${seoEsc(r.platform)}</span>` : ''}<span class="muted">${r.deadline ? ` ~${seoEsc(r.deadline)}` : ' 상시'}</span></li>`).join('');
-    const jsonld = JSON.stringify({ '@context': 'https://schema.org', '@type': 'ItemList', name: `${region} 체험단·협찬`, numberOfItems: n, itemListElement: items.slice(0, 30).map((r, i) => ({ '@type': 'ListItem', position: i + 1, url: `${SEO_BASE}/p/${r.id}`, name: r.name })) });
-    const body = `<h1>${seoEsc(region)} 체험단·협찬</h1>
-<p>${seoEsc(region)}에서 모집 중인 무료 협찬(체험단) ${n}곳을 모았어요. 내 주변 맛집·카페·뷰티·숙박 협찬을 지도에서 확인하세요.</p>
+    const jsonld = JSON.stringify({ '@context': 'https://schema.org', '@type': 'ItemList', name: `${kw} 체험단·협찬`, numberOfItems: n, itemListElement: items.slice(0, 30).map((r, i) => ({ '@type': 'ListItem', position: i + 1, url: `${SEO_BASE}/p/${r.id}`, name: r.name })) });
+    // 같은 지역 업종별 네비(내부링크 — 롱테일 색인 확산)
+    const catNav = `<h2>${seoEsc(region)} 업종별 체험단</h2><p class="muted"><a href="${SEO_BASE}/r/${encodeURIComponent(region)}" style="margin-right:10px">전체</a>`
+      + SEO_CAT_LIST.filter(c => !catInfo || c.slug !== catInfo.slug).map(c => `<a href="${SEO_BASE}/r/${encodeURIComponent(region)}/${encodeURIComponent(c.slug)}" style="margin-right:10px">${c.label}</a>`).join('') + `</p>`;
+    const body = `<h1>${seoEsc(kw)} 체험단·협찬</h1>
+<p>${seoEsc(region)}에서 모집 중인 ${catInfo ? seoEsc(catLabel) + ' ' : ''}무료 협찬(체험단) ${n}곳을 모았어요. ${catInfo ? `${seoEsc(region)} ${seoEsc(catLabel)} 체험단을` : '내 주변 맛집·카페·뷰티·숙박 협찬을'} 지도에서 확인하세요.</p>
 <a class="cta" href="${SEO_BASE}/">지도에서 보기 →</a>
-${n ? `<h2>모집 중인 협찬</h2><ul>${list}</ul>` : '<p>지금은 모집 중인 협찬이 없어요. 지도에서 다른 지역을 둘러보세요.</p>'}
+${n ? `<h2>모집 중인 협찬</h2><ul>${list}</ul>` : `<p>지금은 ${catInfo ? seoEsc(kw) + ' ' : ''}모집 중인 협찬이 없어요. 지도에서 다른 ${catInfo ? '업종·' : ''}지역을 둘러보세요.</p>`}
+${catNav}
 <h2>다른 지역 체험단</h2><p class="muted">${SEO_HUB_REGIONS.filter(r => r !== region).map(r => `<a href="${SEO_BASE}/r/${encodeURIComponent(r)}" style="margin-right:10px">${r}</a>`).join('')}</p>`;
-    // 모집 중 협찬 0곳인 지역 페이지는 빈·유사 콘텐츠라 색인 제외(구글 '중복' 클러스터 방지). 협찬 뜨면 자동 재색인.
+    // 모집 중 협찬 0곳인 지역(·업종) 페이지는 빈·유사 콘텐츠라 색인 제외(구글 '중복' 클러스터 방지). 협찬 뜨면 자동 재색인.
     res.status(200).send(seoPage({ title, desc, canonical, bodyHtml: body, jsonld, noindex: n === 0 }));
     return;
   }
