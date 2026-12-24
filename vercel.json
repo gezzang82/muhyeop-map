@@ -24,9 +24,6 @@
       "headers": [{ "key": "Cache-Control", "value": "no-store, max-age=0, must-revalidate" }]
     }
   ],
-  "crons": [
-    { "path": "/api/campaigns?action=igcron", "schedule": "0 2 * * *" }
-  ],
   "redirects": [
     {
       "source": "/(.*)",
