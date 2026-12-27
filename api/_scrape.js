@@ -1386,9 +1386,23 @@ async function rnFetchPage(page, city) {
 let _naverQuotaDeadDay = '';
 const _naverDayKST = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 const naverQuotaDead = () => _naverQuotaDeadDay === _naverDayKST();
+// 크롤러 지역검색 일일 예산(안전마진): 전체 쿼터 25,000 중 크롤러 몫을 상한으로 묶어
+//  유저 지도검색·오토파일럿 naverCanonicalName·수동 스윕 몫을 항상 남긴다. 리뷰노트 쿠키 없이 돌아도 쿼터 독식 방지.
+//  KST 자정에 리셋. env RN_LOCAL_DAILY_BUDGET로 조정 가능(기본 10,000).
+const RN_LOCAL_DAILY_BUDGET = Number(process.env.RN_LOCAL_DAILY_BUDGET) || 10000;
+let _rnLocalBudgetDay = '', _rnLocalBudgetUsed = 0, _rnBudgetWarned = false;
+const naverLocalPaused = () => naverQuotaDead() || (_rnLocalBudgetDay === _naverDayKST() && _rnLocalBudgetUsed >= RN_LOCAL_DAILY_BUDGET);
 async function rnNaverLocal(q) {
   // 429(순간 레이트리밋)·5xx는 일시장애 → 백오프 재시도. 단 '일일 쿼터 소진'(errorCode 010)은 재시도 무의미 → 브레이커 ON 후 그날 전면 중단.
   if (naverQuotaDead()) return []; // 쿼터 소진된 날은 호출 스킵(헛호출 방지)
+  // 일일 예산 체크(KST 날짜 바뀌면 리셋). 상한 도달 시 그날은 더 안 부름(유저검색/스윕 몫 보호).
+  const _bday = _naverDayKST();
+  if (_rnLocalBudgetDay !== _bday) { _rnLocalBudgetDay = _bday; _rnLocalBudgetUsed = 0; _rnBudgetWarned = false; }
+  if (_rnLocalBudgetUsed >= RN_LOCAL_DAILY_BUDGET) {
+    if (!_rnBudgetWarned) { _rnBudgetWarned = true; console.warn(`[네이버 지역검색] 크롤러 일일 예산 ${RN_LOCAL_DAILY_BUDGET} 도달 → 오늘 지역검색 폴백 보류(유저검색/스윕 몫 보호, 자정 KST 리셋).`); }
+    return [];
+  }
+  _rnLocalBudgetUsed++;
   const url = `https://openapi.naver.com/v1/search/local.json?query=${encodeURIComponent(q)}&display=5`;
   const headers = { 'X-Naver-Client-Id': process.env.NAVER_SEARCH_CLIENT_ID, 'X-Naver-Client-Secret': process.env.NAVER_SEARCH_CLIENT_SECRET };
   for (let attempt = 0; attempt <= 2; attempt++) {
@@ -1412,7 +1426,7 @@ async function rnNaverLocal(q) {
 }
 // 매장명 변형×지역으로 로컬검색 → 시군구 일치·한국좌표 결과의 도로명 반환(못 찾으면 null=스킵). 첫 히트 즉시 반환.
 async function rnResolveAddress(name, city, sigungu) {
-  if (naverQuotaDead()) return null; // 쿼터 소진된 날은 폴백 전체 생략(변형 루프·sleep 낭비 방지)
+  if (naverLocalPaused()) return null; // 쿼터 소진/일일예산 도달 시 폴백 전체 생략(변형 루프·sleep 낭비 방지)
   for (const v of rnNameVariants(name)) {
     for (const q of [`${v} ${sigungu}`, `${v} ${city}`]) {
       let items = []; try { items = await rnNaverLocal(q); } catch (e) {}
@@ -1520,8 +1534,8 @@ async function runReviewnote({ db, limit = 300, deadlineTs = 0, region = '', ded
         if (!address) address = await rnResolveAddress(name, city, sigungu);
         if (!address) {
           geoFail++;
-          // 네이버가 '실제로' 못 찾은 것만 실패 적립(쿼터 소진=일시장애는 적립 안 함 → 자정 후 재시도 가능). 5회+ 쌓이면 다음 패스부터 스킵.
-          if (!naverQuotaDead()) { try { await db.execute({ sql: "INSERT INTO reviewnote_geofail (source_id, fails, last_at) VALUES (?, 1, datetime('now')) ON CONFLICT(source_id) DO UPDATE SET fails = fails + 1, last_at = datetime('now')", args: [id] }); } catch (e) {} }
+          // 네이버가 '실제로' 못 찾은 것만 실패 적립(쿼터 소진·일일예산 도달=미검색은 적립 안 함 → 자정 후 재시도 가능). 5회+ 쌓이면 다음 패스부터 스킵.
+          if (!naverLocalPaused()) { try { await db.execute({ sql: "INSERT INTO reviewnote_geofail (source_id, fails, last_at) VALUES (?, 1, datetime('now')) ON CONFLICT(source_id) DO UPDATE SET fails = fails + 1, last_at = datetime('now')", args: [id] }); } catch (e) {} }
           continue; // 도로명 못 찾으면 스킵(이벤트·팝업 등)
         }
         const days = detail ? rnDays(detail.possibleDays, detail.impossibleDays) : '';
@@ -1552,7 +1566,7 @@ async function runReviewnote({ db, limit = 300, deadlineTs = 0, region = '', ded
   await db.execute({
     sql: `INSERT INTO scrape_runs (platform, cursor_from, cursor_to, fetched, staged, excluded, note)
           VALUES ('리뷰노트', ?, ?, ?, ?, ?, ?)`,
-    args: [startPage, nextPage, processed, staged, excluded + dupActive, `${region || '전국'} page ${startPage}~${page}${reachedEnd ? '(끝→1)' : ''} 처리 ${processed} (적재 ${staged}, dup_active ${dupActive}, 좌표실패 ${geoFail}, 제외 ${excluded}, 실패 ${failed}${authFail ? `, ⚠️세션만료 ${authFail}(REVIEWNOTE_COOKIE 갱신 필요)` : ''}${!rnCookie() ? ', ⚠️쿠키없음(갱신필요)' : ''}${naverQuotaDead() ? ', ⚠️네이버쿼터소진(폴백중단)' : ''}${timedOut ? ', 시간중단' : ''})`],
+    args: [startPage, nextPage, processed, staged, excluded + dupActive, `${region || '전국'} page ${startPage}~${page}${reachedEnd ? '(끝→1)' : ''} 처리 ${processed} (적재 ${staged}, dup_active ${dupActive}, 좌표실패 ${geoFail}, 제외 ${excluded}, 실패 ${failed}${authFail ? `, ⚠️세션만료 ${authFail}(REVIEWNOTE_COOKIE 갱신 필요)` : ''}${!rnCookie() ? ', ⚠️쿠키없음(갱신필요)' : ''}${naverQuotaDead() ? ', ⚠️네이버쿼터소진(폴백중단)' : (naverLocalPaused() ? ', ⚠️일일예산도달(폴백보류)' : '')}${timedOut ? ', 시간중단' : ''})`],
   });
   return { platform, region, newCandidates: processed, processed, staged, excluded, dupActive, geoFail, failed, timedOut, fromPage: startPage, toPage: page, reachedEnd };
 }
