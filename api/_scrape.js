@@ -1380,15 +1380,31 @@ async function rnFetchPage(page, city) {
   if (!res.ok) return null;
   try { return await res.json(); } catch (e) { return null; } // {page, objects, has_more, total_pages, total_count}
 }
+// 네이버 지역검색 일일 쿼터(25,000/day) 소진 서킷브레이커.
+//  429 '쿼터 소진'(errorCode 010 / "Query limit exceeded")을 감지하면 그날(KST)은 호출을 아예 건너뜀 →
+//  쿠키 만료 등으로 전건 네이버 폴백이 돌 때 쿼터 바닥에서 헛호출(429 재시도)이 폭증하던 것 차단. 자정(KST) 넘기면 자동 해제.
+let _naverQuotaDeadDay = '';
+const _naverDayKST = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+const naverQuotaDead = () => _naverQuotaDeadDay === _naverDayKST();
 async function rnNaverLocal(q) {
-  // 429(레이트리밋)·5xx는 일시장애 → 백오프 재시도(무거운 패스 끝에서 몰려 실패하던 것 방지).
-  // 진짜 '결과 없음'(200 빈 items)과 throttle을 구분해, 후자를 geoFail로 버리지 않도록 함.
+  // 429(순간 레이트리밋)·5xx는 일시장애 → 백오프 재시도. 단 '일일 쿼터 소진'(errorCode 010)은 재시도 무의미 → 브레이커 ON 후 그날 전면 중단.
+  if (naverQuotaDead()) return []; // 쿼터 소진된 날은 호출 스킵(헛호출 방지)
   const url = `https://openapi.naver.com/v1/search/local.json?query=${encodeURIComponent(q)}&display=5`;
   const headers = { 'X-Naver-Client-Id': process.env.NAVER_SEARCH_CLIENT_ID, 'X-Naver-Client-Secret': process.env.NAVER_SEARCH_CLIENT_SECRET };
   for (let attempt = 0; attempt <= 2; attempt++) {
     let res;
     try { res = await fetch(url, { headers }); } catch (e) { if (attempt < 2) { await sleep(800 * (attempt + 1)); continue; } return []; }
-    if (res.status === 429 || res.status >= 500) { if (attempt < 2) { await sleep(1200 * (attempt + 1)); continue; } return []; }
+    if (res.status === 429) {
+      let body = ''; try { body = await res.text(); } catch (e) {}
+      if (/query limit|quota|errorcode"?\s*:?\s*"?010/i.test(body)) { // 일일 쿼터 소진 → 그날 전면 중단
+        if (_naverQuotaDeadDay !== _naverDayKST()) console.warn('[네이버 지역검색] ⚠️ 일일 쿼터(25,000) 소진 감지 → 오늘은 지역검색 호출 중단(자정 KST 리셋). ' + body.slice(0, 120));
+        _naverQuotaDeadDay = _naverDayKST();
+        return [];
+      }
+      if (attempt < 2) { await sleep(1200 * (attempt + 1)); continue; } // 순간 레이트리밋은 백오프 재시도
+      return [];
+    }
+    if (res.status >= 500) { if (attempt < 2) { await sleep(1200 * (attempt + 1)); continue; } return []; }
     if (!res.ok) return [];
     try { return (await res.json()).items || []; } catch (e) { return []; }
   }
@@ -1396,6 +1412,7 @@ async function rnNaverLocal(q) {
 }
 // 매장명 변형×지역으로 로컬검색 → 시군구 일치·한국좌표 결과의 도로명 반환(못 찾으면 null=스킵). 첫 히트 즉시 반환.
 async function rnResolveAddress(name, city, sigungu) {
+  if (naverQuotaDead()) return null; // 쿼터 소진된 날은 폴백 전체 생략(변형 루프·sleep 낭비 방지)
   for (const v of rnNameVariants(name)) {
     for (const q of [`${v} ${sigungu}`, `${v} ${city}`]) {
       let items = []; try { items = await rnNaverLocal(q); } catch (e) {}
@@ -1459,6 +1476,15 @@ async function runReviewnote({ db, limit = 300, deadlineTs = 0, region = '', ded
   // 지역 순회 시 crawl-worker가 미리 1번 읽어 넘겨주면 재사용. 없으면 자체 로드.
   const dedupe = _dedupe || await loadDedupe(db);
   const doneIds = new Set((await db.execute("SELECT source_id FROM scraped_items WHERE platform='리뷰노트'")).rows.map((r) => Number(r.source_id)));
+  // 쿠키 비었으면 상세주소(address1) 미수신 → 전건 네이버 폴백(일일 쿼터 급증). 눈에 띄게 경고.
+  //  (authFail은 401/403=쿠키 '만료'만 잡고, 파일이 '빈값'이면 rnFetchDetail이 null 조기반환이라 못 잡음 → 여기서 보완.)
+  if (!rnCookie()) console.warn(`[리뷰노트] ⚠️ 세션 쿠키 비어있음 → 전건 네이버 지역검색 폴백(일일 쿼터 급증 위험). ${process.env.REVIEWNOTE_COOKIE_FILE || 'REVIEWNOTE_COOKIE'} 갱신 필요`);
+  // 좌표해석 반복실패(geoFail) 무한재시도 차단: 5회+ 실패 & 최근 7일내면 doneIds에 합류(이번 패스 스킵).
+  //  7일 지나면 다시 재시도(쿠키 복구/데이터 변경 가능성). 쿼터 소진(일시)로 인한 실패는 적립 안 함(아래).
+  try {
+    await db.execute("CREATE TABLE IF NOT EXISTS reviewnote_geofail (source_id INTEGER PRIMARY KEY, fails INTEGER DEFAULT 0, last_at TEXT)");
+    (await db.execute("SELECT source_id FROM reviewnote_geofail WHERE fails >= 5 AND last_at > datetime('now','-7 days')")).rows.forEach((r) => doneIds.add(Number(r.source_id)));
+  } catch (e) {}
   // 지역별(v2 `city=` 필터) 순회. 시/도마다 별도 페이지 커서(scrape_state '리뷰노트:서울' 등)를 두고,
   // 패스마다 이어서 훑고 끝(has_more=false)에 도달하면 1페이지로 돌아가 신규 재순회. 지역별이라 각 목록이
   // 작고 안정적이라(랭킹 변동 영향↓) 디너의여왕처럼 체계적으로 완주. region 없으면 전국 통합(레거시).
@@ -1492,7 +1518,12 @@ async function runReviewnote({ db, limit = 300, deadlineTs = 0, region = '', ded
         if (detail && detail._auth === false) authFail++;
         let address = ((detail && detail.address1) || '').replace(/<[^>]+>/g, '').trim();
         if (!address) address = await rnResolveAddress(name, city, sigungu);
-        if (!address) { geoFail++; continue; } // 도로명 못 찾으면 스킵(이벤트·팝업 등)
+        if (!address) {
+          geoFail++;
+          // 네이버가 '실제로' 못 찾은 것만 실패 적립(쿼터 소진=일시장애는 적립 안 함 → 자정 후 재시도 가능). 5회+ 쌓이면 다음 패스부터 스킵.
+          if (!naverQuotaDead()) { try { await db.execute({ sql: "INSERT INTO reviewnote_geofail (source_id, fails, last_at) VALUES (?, 1, datetime('now')) ON CONFLICT(source_id) DO UPDATE SET fails = fails + 1, last_at = datetime('now')", args: [id] }); } catch (e) {} }
+          continue; // 도로명 못 찾으면 스킵(이벤트·팝업 등)
+        }
         const days = detail ? rnDays(detail.possibleDays, detail.impossibleDays) : '';
         const hours = detail ? rnHours(detail.possibleTime) : '';
         const exHol = detail && /공휴일/.test(String(detail.impossibleDays || '')) ? 1 : 0;
@@ -1505,7 +1536,7 @@ async function runReviewnote({ db, limit = 300, deadlineTs = 0, region = '', ded
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'',?,?,'pending')`,
           args: [platform, id, `${RN_BASE}/campaigns/${id}`, name, address, category, channel, o.offer || '', rnDeadline(o.applyEndAt), hours, days, exHol, cls.status, cls.matchedPlaceId],
         });
-        if (ins.rowsAffected > 0) staged++;
+        if (ins.rowsAffected > 0) { staged++; try { await db.execute({ sql: "DELETE FROM reviewnote_geofail WHERE source_id = ?", args: [id] }); } catch (e) {} } // 복구 시 실패기록 정리
       } catch (e) { failed++; }
     }
     if (stopped) break;
@@ -1521,7 +1552,7 @@ async function runReviewnote({ db, limit = 300, deadlineTs = 0, region = '', ded
   await db.execute({
     sql: `INSERT INTO scrape_runs (platform, cursor_from, cursor_to, fetched, staged, excluded, note)
           VALUES ('리뷰노트', ?, ?, ?, ?, ?, ?)`,
-    args: [startPage, nextPage, processed, staged, excluded + dupActive, `${region || '전국'} page ${startPage}~${page}${reachedEnd ? '(끝→1)' : ''} 처리 ${processed} (적재 ${staged}, dup_active ${dupActive}, 좌표실패 ${geoFail}, 제외 ${excluded}, 실패 ${failed}${authFail ? `, ⚠️세션만료 ${authFail}(REVIEWNOTE_COOKIE 갱신 필요)` : ''}${timedOut ? ', 시간중단' : ''})`],
+    args: [startPage, nextPage, processed, staged, excluded + dupActive, `${region || '전국'} page ${startPage}~${page}${reachedEnd ? '(끝→1)' : ''} 처리 ${processed} (적재 ${staged}, dup_active ${dupActive}, 좌표실패 ${geoFail}, 제외 ${excluded}, 실패 ${failed}${authFail ? `, ⚠️세션만료 ${authFail}(REVIEWNOTE_COOKIE 갱신 필요)` : ''}${!rnCookie() ? ', ⚠️쿠키없음(갱신필요)' : ''}${naverQuotaDead() ? ', ⚠️네이버쿼터소진(폴백중단)' : ''}${timedOut ? ', 시간중단' : ''})`],
   });
   return { platform, region, newCandidates: processed, processed, staged, excluded, dupActive, geoFail, failed, timedOut, fromPage: startPage, toPage: page, reachedEnd };
 }
