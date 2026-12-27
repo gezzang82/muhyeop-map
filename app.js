@@ -56,6 +56,8 @@ function loadInitialData() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ ref: document.referrer || '', src: _src, platform: _detectPlatform() })
         }).catch(() => {});
+        // 핀 보기 모드(카테고리/플랫폼) 집계: 부팅 시 현재(복원된) 모드 1회 — 유저가 어느 모드로 매장을 찾나(서버가 IP+일자 중복제거).
+        try { fetch('/api/places?visit=pinmode&mode=' + encodeURIComponent(_pinViewMode), { method: 'POST', keepalive: true }).catch(() => {}); } catch (e) {}
         // 체류시간 측정: 로드~이탈. 화면이 숨겨지거나(앱 전환·탭 전환) 페이지가 사라질 때 머문 초를 1회 beacon 전송.
         // 근사치(첫 이탈 기준) — 정확한 세션시간보단 "머무는지/튕기는지" 방향 지표용. 서버가 일별 평균으로 집계.
         const _dwellT0 = Date.now();
@@ -126,7 +128,7 @@ let currentChannelFilter = '전체';
 let currentCategoryFilter = ''; // '' = 전체 카테고리, 그 외 = 해당 카테고리만
 // 핀 보기 모드: 'category'(카테고리 컬러핀, 기본) | 'platform'(대표 플랫폼 뱃지핀). 세그먼트 토글로 전환.
 //  채널칩(블로그/클립 등)은 UI에서 제거됨(currentChannelFilter/filterChannel 로직은 재사용 대비 코드에 남김).
-let _pinViewMode = 'category';
+let _pinViewMode = (function () { try { const m = localStorage.getItem('mh_pin_view'); return (m === 'platform' || m === 'category') ? m : 'category'; } catch (_) { return 'category'; } })();
 let currentPlatformFilter = '전체'; // '전체' = 전체 플랫폼, 그 외 = 해당 플랫폼 활성 매장만
 let pcTabActive = 'campaigns'; // 'campaigns' | 'report'
 
@@ -713,6 +715,10 @@ function buildFilterChips() {
   const platVis = PIN_PLATFORM_CHIPS.slice(0, PC_CHIP_VISIBLE).map(p => _filterChipHtml('plat', p, p === currentPlatformFilter)).join('') + chipMoreBtnHtml('plat');
   document.querySelectorAll('.pc-chips-row .chips-group--category').forEach(g => { g.innerHTML = catVis; });
   document.querySelectorAll('.pc-chips-row .chips-group--platform').forEach(g => { g.innerHTML = platVis; });
+  // 마지막 선택한 보기 모드 복원: 세그먼트 active + 칩 묶음 표시를 _pinViewMode에 맞춤(필터값은 부팅 시 기본값이라 추가 처리 불필요)
+  document.querySelectorAll('.pin-view-seg-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === _pinViewMode));
+  document.querySelectorAll('.chips-group--category').forEach(g => { g.hidden = (_pinViewMode !== 'category'); });
+  document.querySelectorAll('.chips-group--platform').forEach(g => { g.hidden = (_pinViewMode !== 'platform'); });
 }
 // '···' 버튼 active 톤 갱신(팝오버 안 항목이 현재 필터면)
 function updateChipMoreBtnActive() {
@@ -814,6 +820,7 @@ function setPinViewMode(mode) {
   closeChipMorePopover();   // 토글 클릭 자체가 항상 '···' 팝오버를 닫음(같은 모드 재클릭·early-return 경로 포함해 맨 먼저)
   if (mode !== 'category' && mode !== 'platform') return;
   _pinViewMode = mode;
+  try { localStorage.setItem('mh_pin_view', mode); } catch (_) {}  // 마지막 선택 보기 모드 기억(재접속 시 복원)
   if (mode === 'platform') { currentCategoryFilter = ''; updateCategoryChip(); updateCategoryChipActive(); }
   else { currentPlatformFilter = '전체'; updatePlatformChipActive(); }
   document.querySelectorAll('.pin-view-seg-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));

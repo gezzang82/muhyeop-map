@@ -42,6 +42,10 @@ async function ensureSiteVisitTables(db) {
   await db.execute("CREATE TABLE IF NOT EXISTS cmseg_daily (visit_date TEXT NOT NULL, seg TEXT NOT NULL, cnt INTEGER DEFAULT 0, PRIMARY KEY(visit_date, seg))");
   // 이 달의 후기왕 진입 클릭 일자 집계 — 후기 탭 '이 달의 후기왕' 링크 클릭수(openReviewKing에서 ?visit=reviewking).
   await db.execute("CREATE TABLE IF NOT EXISTS reviewking_daily (visit_date TEXT PRIMARY KEY, cnt INTEGER DEFAULT 0)");
+  // 핀 보기 모드(카테고리/플랫폼) 일자 집계 — 유저가 어느 모드로 매장을 찾나(부팅 시 현재 모드 1회 보고, ?visit=pinmode&mode=).
+  // cnt는 IP+일자 중복제거한 '유저 수'(pinmode_visitor로 신규일 때만 +1). 유저당 한 버킷(부팅 모드)이라 두 값 합≈당일 고유 유저.
+  await db.execute("CREATE TABLE IF NOT EXISTS pinmode_daily (visit_date TEXT NOT NULL, mode TEXT NOT NULL, cnt INTEGER DEFAULT 0, PRIMARY KEY(visit_date, mode))");
+  await db.execute("CREATE TABLE IF NOT EXISTS pinmode_visitor (visit_date TEXT NOT NULL, mode TEXT NOT NULL, visitor_key TEXT NOT NULL, PRIMARY KEY(visit_date, mode, visitor_key))");
   await db.execute("CREATE TABLE IF NOT EXISTS app_install_daily (visit_date TEXT NOT NULL, action TEXT NOT NULL, cnt INTEGER DEFAULT 0, PRIMARY KEY(visit_date, action))"); // 모바일웹 앱 설치 팝업(show=노출/install=다운로드탭)
   // 지도 검색창 사용 집계 — 일별 검색 횟수 + 최근 검색어 로그(어드민: 얼마나 쓰나 + 뭘 검색하나 태그)
   await db.execute("CREATE TABLE IF NOT EXISTS search_daily (visit_date TEXT PRIMARY KEY, cnt INTEGER DEFAULT 0)");
@@ -447,6 +451,25 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
+    // 핀 보기 모드 집계: POST ?visit=pinmode&mode=category|platform (부팅 시 현재 모드 1회, fire-and-forget).
+    // 유저가 어느 모드로 매장을 찾나. IP+일자+모드 중복제거(pinmode_visitor 신규일 때만 pinmode_daily +1) → cnt=고유 유저 수.
+    if (req.method === 'POST' && req.query.visit === 'pinmode') {
+      try {
+        await ensureSiteVisitTables(db);
+        const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
+        if (EXCLUDED_VISIT_IPS.has(ip)) return res.status(200).json({ ok: true, excluded: true }); // 운영자 본인 제외
+        const mode = String(req.query.mode || '');
+        if (['category', 'platform'].includes(mode)) {
+          const day = kstDay();
+          const ins = await db.execute({ sql: "INSERT OR IGNORE INTO pinmode_visitor (visit_date, mode, visitor_key) VALUES (?, ?, ?)", args: [day, mode, ip] });
+          if (ins.rowsAffected > 0) {
+            await db.execute({ sql: "INSERT INTO pinmode_daily (visit_date, mode, cnt) VALUES (?, ?, 1) ON CONFLICT(visit_date, mode) DO UPDATE SET cnt = cnt + 1", args: [day, mode] });
+          }
+        }
+      } catch (e) { /* 무시 */ }
+      return res.status(200).json({ ok: true });
+    }
+
     // 지도 검색창 사용 집계: POST ?visit=search {q:검색어} (searchRegion에서 fire-and-forget, 운영자 IP 제외).
     //  일별 검색 횟수(search_daily) + 최근 검색어 로그(search_log, 최근 500건만 유지). 빈 검색은 클라에서 이미 제외.
     if (req.method === 'POST' && req.query.visit === 'search') {
@@ -603,6 +626,12 @@ module.exports = async function handler(req, res) {
         reviewkingToday = Number(((await db.execute({ sql: "SELECT cnt FROM reviewking_daily WHERE visit_date = ?", args: [day] })).rows[0] || {}).cnt || 0);
         reviewkingTotal = Number(((await db.execute("SELECT COALESCE(SUM(cnt),0) AS n FROM reviewking_daily")).rows[0] || {}).n || 0);
       } catch (e) {}
+      // 핀 보기 모드(카테고리/플랫폼) 오늘+누적 고유 유저 수
+      const pinModeToday = { category: 0, platform: 0 }, pinModeTotal = { category: 0, platform: 0 };
+      try {
+        (await db.execute({ sql: "SELECT mode, cnt FROM pinmode_daily WHERE visit_date = ?", args: [day] })).rows.forEach(r => { pinModeToday[r.mode] = Number(r.cnt || 0); });
+        (await db.execute("SELECT mode, SUM(cnt) AS cnt FROM pinmode_daily GROUP BY mode")).rows.forEach(r => { pinModeTotal[r.mode] = Number(r.cnt || 0); });
+      } catch (e) {}
       // 모바일웹 앱 설치 팝업: 노출(show)/다운로드탭(install) 오늘+누적
       const appInstallToday = { show: 0, install: 0, dismiss: 0 }, appInstallTotal = { show: 0, install: 0, dismiss: 0 };
       try {
@@ -659,7 +688,7 @@ module.exports = async function handler(req, res) {
       const vsPayload = {
         spark, retentionSummary,
         gnbToday, gnbTotal, cmSegToday, cmSegTotal, appInstallToday, appInstallTotal, storeDownloads,
-        reviewkingToday, reviewkingTotal,
+        reviewkingToday, reviewkingTotal, pinModeToday, pinModeTotal,
         searchToday, searchTotal, recentSearches,
         searchZeroToday, searchZeroTotal, recentZeroSearches,
         todayPv: Number(today.pv || 0), todayUv: Number(today.uv || 0),
