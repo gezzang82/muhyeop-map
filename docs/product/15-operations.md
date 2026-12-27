@@ -132,3 +132,26 @@ scraped_items (승인 대기 큐)
 
 ### 플랜
 - 현재 **Developer($5.99/월)** — Free 초과 차단으로 업그레이드(2026-08-31). Free는 상시 크롤러엔 부적합(계정 차단 리스크). 상시 24h 운영이면 유휴 최적화 유지 + 사용량 모니터로 충분.
+
+## 11. 네이버 API HUB 이관 TODO (⏰ 데드라인 2027-06-30)
+
+네이버가 오픈 API를 레거시 **개발자센터(openapi.naver.com)** → **NCP "NAVER API HUB"** 로 이관 중. **개발자센터는 2027-06-30 완전 종료**(신규발급은 2026-07-31 차단, 우린 이미 레거시 키 보유라 그때까진 현행대로 작동). 확인일 2026-12-27([[06-decision-log]]).
+
+**영향 범위 = 지역검색(`/v1/search/local`) 하나뿐.**
+- ⚠️ **이관 대상**: 지역검색. 서버 4곳에서 사용(전부 동일 엔드포인트+레거시 헤더 `X-Naver-Client-Id/Secret`, env `NAVER_SEARCH_CLIENT_ID/SECRET`): `api/_geocode.js`·`api/_autopilot.js`(naverCanonicalName)·`api/_scrape.js`(rnNaverLocal, 리뷰노트)·`api/search-place.js`(매장검색).
+- ✅ **이관 아님(그대로)**: 간편로그인/네아로(`/v1/nid/me`, `auth/_provider.js` — 별도 제품), 지도·지오코딩(NCP Maps, 이미 NCP).
+
+**이관 시 할 일(코드/설정)**:
+1. NCP 콘솔 > All Services > **NAVER API HUB > Application 등록** → 지역검색(+쓸 거면 데이터랩) 선택 → **Client ID/Secret 발급**. (NCP 계정은 지오코딩으로 **이미 보유** — 새 계정 불필요.)
+2. env 추가(`NAVER_HUB_KEY_ID`/`NAVER_HUB_KEY`) — `.env.local` 보호 훅 때문에 **콘솔에서 직접 입력**([[api-db]] Sensitive 규칙).
+3. 코드 교체(권장: 4곳을 공용 헬퍼 `_naverLocal()` 하나로 묶고 거기서만):
+   - host `openapi.naver.com/v1/search/local.json` → `naverapihub.apigw.ntruss.com/search/v1/local`
+   - 헤더 `X-Naver-Client-Id/Secret` → **`X-NCP-APIGW-API-KEY-ID` / `X-NCP-APIGW-API-KEY`**
+   - 응답 필드(title·address·roadAddress·mapx·mapy)는 **동일** → 파싱 불변.
+
+**⚠️ 주의**:
+- **쿼터는 HUB도 똑같이 하루 25,000** — 이관해도 안 늘어남. **지역검색 예산 캡·서킷브레이커(2026-12-27, `_scrape.js`)는 이관 후에도 계속 유효/필요**.
+- **ToS 변경**: 이관 후 검색결과를 **AI 학습·요약·광고 게재 금지**. 우리는 주소→좌표/정식명 변환(운영처리)에만 쓰고 전시/AI학습 안 하니 문제없을 것(확인 포인트).
+- 현재 HUB는 **"한시 무료"** → 나중에 유료화 가능성, 지켜볼 것.
+
+**권장 타이밍**: 지금은 불필요(레거시 키 2027-06-30까지 작동). **데이터랩 신규 도입 = HUB 발급 트리거** → 그때 지역검색까지 한 번에 HUB로 이관하면 효율적. 참고: [NAVER API HUB 개요](https://api.ncloud-docs.com/docs/naver-api-hub-overview)·[이관 가이드](https://guide.ncloud-docs.com/docs/apihub-migration).
