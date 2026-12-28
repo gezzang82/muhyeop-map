@@ -1499,6 +1499,14 @@ async function runReviewnote({ db, limit = 300, deadlineTs = 0, region = '', ded
     await db.execute("CREATE TABLE IF NOT EXISTS reviewnote_geofail (source_id INTEGER PRIMARY KEY, fails INTEGER DEFAULT 0, last_at TEXT)");
     (await db.execute("SELECT source_id FROM reviewnote_geofail WHERE fails >= 5 AND last_at > datetime('now','-7 days')")).rows.forEach((r) => doneIds.add(Number(r.source_id)));
   } catch (e) {}
+  // 재스캔 재해석 낭비 차단(2026-12-29): dup_active 등 '이미 네이버로 해석해 처리한' source_id를 seen에 적립해
+  //  다음 패스부터 주소해석(네이버 호출) '전에' 스킵. 쿠키 없이 카탈로그가 커지며(8월 1.8만→12월 19.5만) 매 사이클
+  //  중복을 재해석·폐기하던 낭비(적재율 8월 75%→12월 30%, 네이버 지역검색 쿼터 폭식의 실제 원인)의 근본 수정.
+  //  각 캠페인당 네이버 해석 1회. TTL 45일(상시 활성창) 후 재평가, 신규 캠페인(새 id)은 seen에 없어 그대로 처리.
+  try {
+    await db.execute("CREATE TABLE IF NOT EXISTS reviewnote_seen (source_id INTEGER PRIMARY KEY, last_at TEXT)");
+    (await db.execute("SELECT source_id FROM reviewnote_seen WHERE last_at > datetime('now','-45 days')")).rows.forEach((r) => doneIds.add(Number(r.source_id)));
+  } catch (e) {}
   // 지역별(v2 `city=` 필터) 순회. 시/도마다 별도 페이지 커서(scrape_state '리뷰노트:서울' 등)를 두고,
   // 패스마다 이어서 훑고 끝(has_more=false)에 도달하면 1페이지로 돌아가 신규 재순회. 지역별이라 각 목록이
   // 작고 안정적이라(랭킹 변동 영향↓) 디너의여왕처럼 체계적으로 완주. region 없으면 전국 통합(레거시).
@@ -1543,7 +1551,7 @@ async function runReviewnote({ db, limit = 300, deadlineTs = 0, region = '', ded
         const exHol = detail && /공휴일/.test(String(detail.impossibleDays || '')) ? 1 : 0;
         const category = categoryByKeyword(o.offer || '', name) || RN_CAT[(o.category || {}).title] || '기타';
         const cls = classify({ name, channel, address }, dedupe, today);
-        if (cls.status === 'dup_active') { dupActive++; continue; }
+        if (cls.status === 'dup_active') { dupActive++; try { await db.execute({ sql: "INSERT INTO reviewnote_seen (source_id, last_at) VALUES (?, datetime('now')) ON CONFLICT(source_id) DO UPDATE SET last_at = datetime('now')", args: [id] }); } catch (e) {} continue; } // 이미 활성=중복 → seen 적립해 다음 패스부터 네이버 재해석 스킵
         const ins = await db.execute({
           sql: `INSERT OR IGNORE INTO scraped_items
             (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, status)
