@@ -29,9 +29,27 @@ class MainViewController: CAPBridgeViewController {
         }
         let cookieStore = webView.configuration.websiteDataStore.httpCookieStore
         CookieSync.startObserving(cookieStore)                 // 이후 쿠키 변경 → Keychain 미러
-        CookieSync.restore(into: cookieStore) { [weak self] in // 저장된 세션 쿠키 재주입 → 그다음 로드
-            self?.loadWithSession()
+        // 외부 플랫폼(네이버/카카오 OAuth) 로그인 쿠키도 '메인 웹뷰'에서 영속(2026-12-29).
+        //  네이버 OAuth는 메인 웹뷰에서 열려(location.href=/api/auth/login → nid.naver.com) naver.com SSO 쿠키
+        //  (특히 세션쿠키 NID_SES)가 앱 종료 시 유실 → 재로그인마다 ID/PW를 다시 물었음. 기존엔 ExtCookieJar가
+        //  CustomBrowser(캠페인 인앱창)에만 걸려 메인 웹뷰의 네이버 세션은 아무도 영속 안 했음. 여기서 메인
+        //  스토어에도 적용(snapshot이 우리 쿠키 제외 → mhm_session은 CookieSync가 담당, 별도 mainKey로 분리).
+        NotificationCenter.default.addObserver(self, selector: #selector(appDidEnterBackground),
+                                               name: UIApplication.didEnterBackgroundNotification, object: nil)
+        CookieSync.restore(into: cookieStore) { [weak self] in                       // ① 우리 세션(mhm_session) 복원
+            ExtCookieJar.restore(into: cookieStore, key: ExtCookieJar.mainKey) {     // ② 외부(naver/kakao) 복원
+                self?.loadWithSession()                                              // ③ 그다음 로드
+            }
         }
+    }
+
+    deinit { NotificationCenter.default.removeObserver(self) }
+
+    // 앱이 백그라운드로 갈 때(곧 종료될 수 있음) 메인 웹뷰의 외부 플랫폼 로그인 쿠키를 영속.
+    //  (우리 세션 mhm_session은 CookieSync가 쿠키변경마다 담당 → 여기선 외부 쿠키만, mainKey.)
+    @objc private func appDidEnterBackground() {
+        guard let store = webView?.configuration.websiteDataStore.httpCookieStore else { return }
+        ExtCookieJar.snapshot(store, key: ExtCookieJar.mainKey)
     }
 
     // 콜드스타트 첫 요청에 세션 쿠키를 'Cookie 헤더로 직접' 실어 로드(2026-11-27).
@@ -183,13 +201,14 @@ enum Keychain {
 // → 브라우저가 페이지를 다 읽을/닫을/백그라운드 갈 때 (muhyeop 제외) 전 쿠키를 Keychain에 스냅샷하고,
 //   다음에 열 때 '로드 전' 복원 주입한다(세션 쿠키도 살아 재로그인 사라짐). 우리 도메인은 CookieSync가 담당.
 enum ExtCookieJar {
-    private static let key = "ext_cookies_v1"
+    private static let defaultKey = "ext_cookies_v1"    // CustomBrowser(캠페인 사이트)용
+    static let mainKey = "ext_cookies_main_v1"           // 메인 웹뷰(네이버/카카오 OAuth)용 — 별도 키로 상호 덮어쓰기 방지
     private static func isOurs(_ domain: String) -> Bool {
         let d = domain.hasPrefix(".") ? String(domain.dropFirst()) : domain
         return d == "muhyeop.com" || d.hasSuffix(".muhyeop.com")
     }
     // 저장소의 외부 쿠키 전부(세션 포함)를 Keychain에 영속(전체 blob 교체 → 사이트 로그아웃도 반영).
-    static func snapshot(_ store: WKHTTPCookieStore) {
+    static func snapshot(_ store: WKHTTPCookieStore, key: String = defaultKey) {
         store.getAllCookies { cookies in
             var arr: [[String: Any]] = []
             for c in cookies where !isOurs(c.domain) {
@@ -206,7 +225,7 @@ enum ExtCookieJar {
         }
     }
     // 저장분을 저장소에 복원 주입한 뒤 completion(로드 트리거). 없으면 즉시 completion.
-    static func restore(into store: WKHTTPCookieStore, completion: @escaping () -> Void) {
+    static func restore(into store: WKHTTPCookieStore, key: String = defaultKey, completion: @escaping () -> Void) {
         guard let data = Keychain.get(key),
               let arr = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]],
               !arr.isEmpty else { completion(); return }
