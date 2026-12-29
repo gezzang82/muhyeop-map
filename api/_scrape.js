@@ -1387,9 +1387,14 @@ let _naverQuotaDeadDay = '';
 const _naverDayKST = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 const naverQuotaDead = () => _naverQuotaDeadDay === _naverDayKST();
 // 크롤러 지역검색 일일 예산(안전마진): 전체 쿼터 25,000 중 크롤러 몫을 상한으로 묶어
-//  유저 지도검색·오토파일럿 naverCanonicalName·수동 스윕 몫을 항상 남긴다. 리뷰노트 쿠키 없이 돌아도 쿼터 독식 방지.
-//  KST 자정에 리셋. env RN_LOCAL_DAILY_BUDGET로 조정 가능(기본 10,000).
-const RN_LOCAL_DAILY_BUDGET = Number(process.env.RN_LOCAL_DAILY_BUDGET) || 10000;
+//  env RN_LOCAL_DAILY_BUDGET로 조정. 진짜 한도(25,000/day)는 아래 서킷브레이커(naverQuotaDead)가 막는다.
+//  ⚠️ 2026-12-29: 사실상 상한 해제(기본 100,000 >> 실쿼터 25,000)로 12/27 이전 상태 복구.
+//   경위: 12/27에 1만 상한(19b144c)을 넣었더니, 리뷰노트(쿠키없이 전건 네이버해석)가 재스캔 중복 재해석으로
+//   하루 2시간 만에 1만을 다 태우고(오늘 '일일예산도달' 202회·01시 158건→02시 이후 0) 신규 등록이 죽어
+//   유입·활성이 반토막(13k→6.7k)났다. 쿠키/리뷰노트 API/실쿼터 문제 아님 = 내가 넣은 인위적 상한이 원인.
+//   12/27 전엔 상한 없이 잘 돌았으므로(13k) 그 '검증된 상태'로 되돌린다. 실제 상한은 서킷브레이커(실 25k 소진 시)만.
+//  ⚠️ 1/25 네이버 한도 5,000 축소 전까지만 유효 — 그 전에 B(reviewnote_seen)로 중복낭비 줄이고 카카오 로컬검색 이전 필수.
+const RN_LOCAL_DAILY_BUDGET = Number(process.env.RN_LOCAL_DAILY_BUDGET) || 100000;
 let _rnLocalBudgetDay = '', _rnLocalBudgetUsed = 0, _rnBudgetWarned = false;
 const naverLocalPaused = () => naverQuotaDead() || (_rnLocalBudgetDay === _naverDayKST() && _rnLocalBudgetUsed >= RN_LOCAL_DAILY_BUDGET);
 async function rnNaverLocal(q) {
@@ -1424,9 +1429,56 @@ async function rnNaverLocal(q) {
   }
   return [];
 }
+// 카카오 로컬(키워드) 검색 — 네이버 25,000/day와 '완전 별개' 쿼터. 리뷰노트 주소해석 1순위(2026-12-29).
+//  KAKAO_CLIENT_ID(= 카카오 앱 REST키, OAuth 로그인과 공용)로 dapi.kakao.com 호출. road_address_name + 좌표(x,y) 직접 제공.
+//  429(일일 쿼터 소진)는 그날(KST) 전면 중단→네이버 폴백. 경위: 쿠키 만료(11/4)+카탈로그 폭증으로 네이버 25k를 리뷰노트가
+//  독식·초과(12/27 'API 한도 초과')하며 수집이 느려짐 → 별개 쿼터인 카카오로 이전해 네이버 한도에서 해방(1/25 네이버 5k 축소 대비).
+let _kakaoQuotaDeadDay = '';
+const kakaoQuotaDead = () => _kakaoQuotaDeadDay === _naverDayKST();
+async function kakaoLocal(q) {
+  if (kakaoQuotaDead()) return [];
+  const key = process.env.KAKAO_CLIENT_ID;
+  if (!key) return [];
+  const url = `https://dapi.kakao.com/v2/local/search/keyword.json?query=${encodeURIComponent(q)}&size=5`;
+  for (let attempt = 0; attempt <= 2; attempt++) {
+    let res;
+    try { res = await fetch(url, { headers: { Authorization: `KakaoAK ${key}` } }); } catch (e) { if (attempt < 2) { await sleep(600 * (attempt + 1)); continue; } return []; }
+    if (res.status === 429) { // 카카오 일일 쿼터 소진 → 그날 전면 중단(자정 KST 리셋), 네이버 폴백
+      if (_kakaoQuotaDeadDay !== _naverDayKST()) console.warn('[카카오 지역검색] ⚠️ 일일 쿼터 소진 감지 → 오늘 카카오 호출 중단(네이버 폴백, 자정 KST 리셋).');
+      _kakaoQuotaDeadDay = _naverDayKST();
+      return [];
+    }
+    if (res.status >= 500) { if (attempt < 2) { await sleep(800 * (attempt + 1)); continue; } return []; }
+    if (!res.ok) return [];
+    try { return (await res.json()).documents || []; } catch (e) { return []; }
+  }
+  return [];
+}
+// 카카오로 매장명×지역 해석 → (구 일치, 없으면 시/도 일치)·한국좌표 결과의 도로명 반환(못 찾으면 null). 첫 히트 즉시 반환.
+async function rnKakaoResolve(name, city, sigungu) {
+  if (kakaoQuotaDead()) return null;
+  for (const v of rnNameVariants(name)) {
+    for (const q of [`${v} ${sigungu}`, `${v} ${city}`]) {
+      let docs = []; try { docs = await kakaoLocal(q); } catch (e) {}
+      for (const it of docs) {
+        const a = (it.road_address_name || it.address_name || '').trim();
+        const lat = Number(it.y), lng = Number(it.x);
+        if (!(lat >= 33 && lat <= 39.6 && lng >= 124.5 && lng <= 132)) continue;
+        if (sigungu) { if (!a.includes(sigungu)) continue; } // 구 일치(오지역 방지)
+        else if (city && !a.includes(city)) continue;        // 구가 비면 시/도라도 일치
+        if (a) return a;
+      }
+      await sleep(40);
+    }
+  }
+  return null;
+}
 // 매장명 변형×지역으로 로컬검색 → 시군구 일치·한국좌표 결과의 도로명 반환(못 찾으면 null=스킵). 첫 히트 즉시 반환.
+//  2026-12-29: 카카오(네이버와 별개 쿼터) 1순위 → 실패 시에만 네이버 폴백(쿠키 없이도 네이버 25k 한도에서 해방).
 async function rnResolveAddress(name, city, sigungu) {
-  if (naverLocalPaused()) return null; // 쿼터 소진/일일예산 도달 시 폴백 전체 생략(변형 루프·sleep 낭비 방지)
+  const kakao = await rnKakaoResolve(name, city, sigungu);
+  if (kakao) return kakao;
+  if (naverLocalPaused()) return null; // (카카오 실패 후) 네이버 쿼터 소진/일일예산 도달 시 폴백 전체 생략(변형 루프·sleep 낭비 방지)
   for (const v of rnNameVariants(name)) {
     for (const q of [`${v} ${sigungu}`, `${v} ${city}`]) {
       let items = []; try { items = await rnNaverLocal(q); } catch (e) {}
@@ -1492,7 +1544,7 @@ async function runReviewnote({ db, limit = 300, deadlineTs = 0, region = '', ded
   const doneIds = new Set((await db.execute("SELECT source_id FROM scraped_items WHERE platform='리뷰노트'")).rows.map((r) => Number(r.source_id)));
   // 쿠키 비었으면 상세주소(address1) 미수신 → 전건 네이버 폴백(일일 쿼터 급증). 눈에 띄게 경고.
   //  (authFail은 401/403=쿠키 '만료'만 잡고, 파일이 '빈값'이면 rnFetchDetail이 null 조기반환이라 못 잡음 → 여기서 보완.)
-  if (!rnCookie()) console.warn(`[리뷰노트] ⚠️ 세션 쿠키 비어있음 → 전건 네이버 지역검색 폴백(일일 쿼터 급증 위험). ${process.env.REVIEWNOTE_COOKIE_FILE || 'REVIEWNOTE_COOKIE'} 갱신 필요`);
+  if (!rnCookie()) console.warn(`[리뷰노트] 세션 쿠키 비어있음 → 주소는 카카오 지역검색(네이버와 별개 쿼터)으로 해석, 실패 시 네이버 폴백. (요일/시간 상세는 쿠키 필요 — ${process.env.REVIEWNOTE_COOKIE_FILE || 'REVIEWNOTE_COOKIE'})`);
   // 좌표해석 반복실패(geoFail) 무한재시도 차단: 5회+ 실패 & 최근 7일내면 doneIds에 합류(이번 패스 스킵).
   //  7일 지나면 다시 재시도(쿠키 복구/데이터 변경 가능성). 쿼터 소진(일시)로 인한 실패는 적립 안 함(아래).
   try {
