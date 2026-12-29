@@ -86,6 +86,27 @@ async function naverCanonicalName(name, lat, lng) {
   } catch (e) {}
   return null;
 }
+// 카카오 정식명 조회 — 네이버 25k와 별개 쿼터(2026-12-29). place_name=카카오 등록 정식명, 좌표(x,y)·카테고리 직접 제공.
+//  리뷰노트 주소해석을 카카오로 옮긴 것과 일관(쿼터 절약). 실측: 카카오 place_name = 네이버 정식명 일치(오하운폴댄스 전지점).
+async function kakaoCanonicalName(name, lat, lng) {
+  const KEY = process.env.KAKAO_CLIENT_ID; // 카카오 앱 REST키(OAuth 로그인과 공용)
+  if (!KEY || !name || !isFinite(Number(lat)) || !isFinite(Number(lng))) return null;
+  try {
+    const r = await fetch(`https://dapi.kakao.com/v2/local/search/keyword.json?query=${encodeURIComponent(name)}&size=5`,
+      { headers: { Authorization: `KakaoAK ${KEY}` } });
+    if (!r.ok) return null;
+    const d = await r.json();
+    for (const it of (d.documents || [])) {
+      const nx = Number(it.x), ny = Number(it.y); // x=lng, y=lat
+      if (!isFinite(nx) || !isFinite(ny) || nx < 124 || nx > 132 || ny < 33 || ny > 39.5) continue;
+      if (_havMeters(Number(lat), Number(lng), ny, nx) <= 80) {
+        const t = String(it.place_name || '').trim();
+        if (t) return { name: t, category: String(it.category_name || '').trim() }; // 정식명 + 카카오 카테고리
+      }
+    }
+  } catch (e) {}
+  return null;
+}
 async function insertPlace(db, { name, address, lat, lng, category }) {
   // 등록 시점 방어: 이름 정리(대괄호/안내문/홍보문). 파서 이전 수집분·엣지케이스도 깨끗하게. 멱등.
   name = cleanStoreName(name) || name;
@@ -98,24 +119,36 @@ async function insertPlace(db, { name, address, lat, lng, category }) {
   });
   // 같은 50m 안에서 이름 '포함관계'도 동일 매장으로 간주(재사용). SEO 접두사로 완전일치가 깨져도 재사용.
   //  오매칭 방지: 포함되는(짧은) 이름이 4자 이상일 때만(짧은 상호 "김밥"⊂"김밥천국" 같은 오병합 차단).
-  const findHit = (key) => near.rows.find((p) => {
-    const pk = String(p.name).replace(/ /g, '');
-    if (pk === key) return true;
-    const shorter = pk.length <= key.length ? pk : key;
-    const longer = pk.length <= key.length ? key : pk;
-    return shorter.length >= 4 && longer.includes(shorter);
-  });
-  let hit = findHit(String(name).replace(/ /g, ''));
+  const normKey = (s) => String(s || '').replace(/\s+/g, '').toLowerCase();
+  // 접미(점·지점·스튜디오)·중간삽입(학원)·공백 변형을 제거한 어간. "오하운폴댄스학원 안양평촌점"↔"오하운폴댄스 안양평촌점"
+  //  처럼 플랫폼마다 상호를 다르게 줘(학원 중간삽입·점 접미) 포함관계로도 안 잡히던 변형 중복을 방어(2026-12-29).
+  const stemKey = (s) => normKey(s).replace(/학원|스튜디오/g, '').replace(/지점$|점$/, '');
+  const findHit = (key) => {
+    const kStem = stemKey(key);
+    return near.rows.find((p) => {
+      const pk = normKey(p.name);
+      if (pk === key) return true;
+      const shorter = pk.length <= key.length ? pk : key;
+      const longer = pk.length <= key.length ? key : pk;
+      if (shorter.length >= 4 && longer.includes(shorter)) return true;
+      // 어간(접미/중간삽입/공백 제거) 완전일치면 같은 매장 — 오매칭 방지 위해 어간 5자↑ + 이미 50m 이내 조건.
+      const pStem = stemKey(p.name);
+      if (kStem.length >= 5 && pStem === kStem) return true;
+      return false;
+    });
+  };
+  let hit = findHit(normKey(name));
   if (hit) return Number(hit.id);
-  // dedup 미스(신규 후보)일 때만 네이버 정식명 조회 → 정식명으로 재dedup(기존 "백소정 산본점"과 매칭). 쿼터 절약.
-  const canon = await naverCanonicalName(name, lat, lng);
+  // dedup 미스(신규 후보)일 때만 정식명 조회 → 정식명으로 재dedup(기존 "백소정 산본점"과 매칭). 쿼터 절약.
+  //  카카오 우선(네이버와 별개 쿼터, 2026-12-29) → 실패 시 네이버 폴백. 둘 다 정식명 일치 확인됨.
+  const canon = (await kakaoCanonicalName(name, lat, lng)) || (await naverCanonicalName(name, lat, lng));
   if (canon) {
     name = canon.name;
     // 네이버 기준: 매칭된 네이버 카테고리를 우리 16종으로 매핑해 분류 덮어쓰기(2026-10-16).
     //  매핑 실패(네이버 카테고리 없음/미지원)면 기존 키워드 분류(category) 유지.
     const navCat = mapNaverCat(canon.category, name);
     if (navCat) category = navCat;
-    hit = findHit(canon.name.replace(/ /g, ''));
+    hit = findHit(normKey(canon.name));
     if (hit) return Number(hit.id);
   }
   const r = await db.execute({
@@ -307,4 +340,4 @@ async function runAutopilot({ db, dry = false, deadlineTs = 0, places: _places =
 
 // 유지보수 스크립트(검수큐 Phase2 판별 등)에서 검증된 등록/판별 로직을 그대로 재사용하기 위한 추가 export.
 //  (campaigns.js는 { runAutopilot }만 사용 — 추가 키는 순수 가산, 기존 동작 영향 없음)
-module.exports = { runAutopilot, insertPlace, insertCampaign, markRegistered, markSkipped, markHuman, naverCanonicalName };
+module.exports = { runAutopilot, insertPlace, insertCampaign, markRegistered, markSkipped, markHuman, naverCanonicalName, kakaoCanonicalName };
