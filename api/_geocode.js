@@ -64,6 +64,31 @@ async function ncpGeocode(address) {
   } catch (e) { return null; }
 }
 
+// ---- 1.5) 카카오 지오코딩(주소/키워드 → 좌표). 네이버 지역검색 25k와 '별개 쿼터'(2026-12-29).
+//   NCP 실패 시 네이버 로컬(25k) 폴백보다 먼저 시도 → 좌표변환 실패 복구 + 네이버 쿼터 보호.
+//   KAKAO_CLIENT_ID(= 카카오 앱 REST키, OAuth 로그인과 공용). address.json(정확) → 실패 시 keyword.json.
+async function kakaoGeocode(address, name) {
+  const KEY = process.env.KAKAO_CLIENT_ID;
+  if (!KEY) return null;
+  const pick = async (url) => {
+    try {
+      const r = await fetch(url, { headers: { Authorization: `KakaoAK ${KEY}` } });
+      if (!r.ok) return null;
+      const d = await r.json();
+      for (const it of (d.documents || [])) {
+        const lng = Number(it.x), lat = Number(it.y);
+        if (inKorea(lat, lng)) return { lat, lng, matchedName: it.place_name || '', matchedAddress: it.road_address_name || it.address_name || '' };
+      }
+    } catch (e) {}
+    return null;
+  };
+  const addr = String(address || '').trim();
+  if (addr) { const g = await pick(`https://dapi.kakao.com/v2/local/search/address.json?query=${encodeURIComponent(addr)}&size=5`); if (g) return g; }
+  const kw = [name, address].filter(Boolean).join(' ').trim();
+  if (kw) { const g = await pick(`https://dapi.kakao.com/v2/local/search/keyword.json?query=${encodeURIComponent(kw)}&size=5`); if (g) return g; }
+  return null;
+}
+
 // ---- 2) 폴백: 로컬검색(POI, 이름 기반) ----
 async function naverLocal(query) {
   const url = `https://openapi.naver.com/v1/search/local.json?query=${encodeURIComponent(query)}&display=5`;
@@ -91,13 +116,19 @@ async function geocodeServer({ name, address }) {
   const nm = String(name || '').trim();
   const addr = String(address || '').trim();
 
-  // 1) 주소 기반 NCP 지오코딩(정확). 주소가 있으면 우선.
+  // 1) 주소 기반 NCP 지오코딩(정확·무료 300만/월). 주소가 있으면 우선.
   if (addr) {
     const g = await ncpGeocode(addr);
     if (g) return g;
   }
 
-  // 2) 폴백: 이름 기반 로컬검색. 주소가 있으면 지역 일치하는 결과만 채택(오지점 방지).
+  // 1.5) 카카오 지오코딩(별개 쿼터). NCP 실패분(주소형 불일치 등) 복구 + 네이버 25k 폴백 보호.
+  {
+    const g = await kakaoGeocode(addr, nm);
+    if (g) return g;
+  }
+
+  // 2) 폴백: 이름 기반 로컬검색(네이버 25k). 주소가 있으면 지역 일치하는 결과만 채택(오지점 방지).
   const queries = [];
   if (nm && addr) queries.push(`${nm} ${addr}`);
   if (nm) queries.push(nm);
