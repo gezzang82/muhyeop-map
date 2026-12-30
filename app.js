@@ -304,8 +304,20 @@ function isMobileView() {
 function openExternal(url) {
   if (!url) return;
   const P = (window.Capacitor && window.Capacitor.Plugins) || {};
+  const plat = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || '';
   const sysBrowser = () => { if (P.Browser) P.Browser.open({ url, presentationStyle: 'popover' }).catch(() => window.open(url, '_blank', 'noopener')); else window.open(url, '_blank', 'noopener'); };
-  if (isNativeApp() && P.CustomBrowser && P.CustomBrowser.open) {
+  // 캠페인 신청 사이트 로그인 유지(2026-12-30): iOS 자체 WKWebView 인앱브라우저는 ITP(7일 정리)+격리 저장소라
+  //  네이버/플랫폼 로그인이 주기적으로 풀려 재로그인(ID/PW)이 잦았음(디너의여왕 등 — "네이버 아이콘만 눌러도
+  //  바로 로그인"되던 SSO 통과가 깨짐). → iOS에선 '시스템 사파리(SFSafariVC)'로 열어 로그인을 유지한다.
+  //  단 레뷰(revu.net)만 자체 브라우저 유지 — 사파리로 열면 revu:// 앱스킴 "열겠습니까?" 팝업이 떠서.
+  //  (안드로이드는 기존 자체 브라우저 유지 — 문제 미보고·범위 최소화)
+  let useCustom = isNativeApp() && P.CustomBrowser && P.CustomBrowser.open;
+  if (useCustom && plat === 'ios') {
+    let isRevu = false;
+    try { isRevu = /(^|\.)revu\.net$/i.test(new URL(url).hostname); } catch (e) {}
+    if (!isRevu) useCustom = false;   // iOS 비(非)레뷰 → 시스템 사파리로 (로그인 유지)
+  }
+  if (useCustom) {
     // 커스텀 인앱브라우저: 앱 스킴(revu:// 등)을 조용히 무시(팝업/에러 없이 웹페이지 유지). http(s)만 로드.
     // (플러그인 없는 구버전 바이너리에선 Browser(SFSafariVC)로 폴백 — app.js는 OTA라 호환 필수)
     P.CustomBrowser.open({ url }).catch(sysBrowser);
