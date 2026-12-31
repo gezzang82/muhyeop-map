@@ -1385,6 +1385,14 @@ function gotoCommunityReviews() {
   } catch (e) {}
   try { if (typeof setCommunitySeg === 'function') setCommunitySeg('feed'); } catch (e) {}              // 후기 피드 세그먼트
 }
+// 내부 링크 '커뮤니티 수다방'으로 이동 (link_url = 'app:community-seoichu').
+function gotoCommunitySeoichu() {
+  try {
+    if (!isMobileView() && typeof switchPcTab === 'function') switchPcTab('community');
+    else if (typeof switchTab === 'function') switchTab('community', { silent: true });  // 프로그램 전환이라 GNB 집계 제외
+  } catch (e) {}
+  try { if (typeof setCommunitySeg === 'function') setCommunitySeg('seoichu'); } catch (e) {}          // 수다방 세그먼트
+}
 function showBannerPopup(force) {
   if (!force && _bannerShown) return; // 이미 띄웠으면(조기 노출 등) 중복 렌더/슬라이드 리셋 방지
   const active = getActiveBanners();
@@ -1415,6 +1423,7 @@ function showBannerPopup(force) {
       if (b.noticeId) { closeBannerPopup(); openNoticeDetail(b.noticeId); }
       else if (b.linkUrl === 'app:community-reviews') { closeBannerPopup(); gotoCommunityReviews(); }  // 내부 링크: 커뮤니티 후기 피드
       else if (b.linkUrl === 'app:reviewking') { closeBannerPopup(); gotoCommunityReviews(); setTimeout(openReviewKing, 60); }  // 내부 링크: 커뮤니티 후기로 전환 후 후기왕 오버레이(닫으면 back=후기 피드)
+      else if (b.linkUrl === 'app:community-seoichu') { closeBannerPopup(); gotoCommunitySeoichu(); }  // 내부 링크: 커뮤니티 수다방
       else if (b.linkUrl) openExternal(b.linkUrl);
     };
   });
