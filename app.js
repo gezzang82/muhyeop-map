@@ -1827,18 +1827,21 @@ function createMobileDetailContent(place) {
   const active = getActiveCampaigns(place.id);
 
   // 최초제보
-  const founderHtml = (place.founderNickname && place.founderKind === 'review') ? `
-    <div class="detail-founder">
-      <span class="detail-founder-label">${place.founderKind === 'review' ? '첫 후기' : '최초제보자'}</span>
-      <div class="detail-founder-right">
-        <img src="image/ic_workspace_premium_24.svg" width="20" height="20" alt="" class="detail-founder-icon-img">
+  // 첫 후기 pill(Figma 2550:67786): 흰박스+테두리, [첫 후기 라벨 · 뱃지 · 작성자(파랑)] + [방문하기 ›]
+  const founderInner = `
+      <div class="detail-founder-main">
+        <span class="detail-founder-label">첫 후기</span>
         <div class="detail-founder-name-group">
-          ${place.founderUrl
-            ? `<a class="detail-founder-link" href="${httpUrl(place.founderUrl)}" target="_blank">${place.founderNickname}</a><img src="image/ic_chevron_right_blue.svg" class="detail-founder-chevron" alt="">`
-            : `<span class="detail-founder-link">${place.founderNickname}</span>`}
+          <img src="image/ic_workspace_premium_24.svg" width="24" height="24" alt="" class="detail-founder-icon-img">
+          <span class="detail-founder-link">${place.founderNickname}</span>
         </div>
       </div>
-    </div>` : '';
+      ${place.founderUrl ? `<div class="detail-founder-visit"><span>방문하기</span><svg class="detail-founder-chevron" width="5" height="9" viewBox="0 0 5 9" fill="none"><path d="M0.6 0.8L4 4.5L0.6 8.2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>` : ''}`;
+  const founderHtml = (place.founderNickname && place.founderKind === 'review')
+    ? (place.founderUrl
+        ? `<a class="detail-founder" href="${httpUrl(place.founderUrl)}" target="_blank">${founderInner}</a>`
+        : `<div class="detail-founder">${founderInner}</div>`)
+    : '';
 
   // 캠페인 카드
   const ALL_DAYS = ['월','화','수','목','금','토','일'];
