@@ -363,7 +363,9 @@ function scrapeDetail(html, id) {
   if (complexClosure) { days = ''; scheduleWarn = true; }
   if (hasDayRestriction && !allDaysSignal && days.split(',').filter(Boolean).length === 7) { days = ''; scheduleWarn = true; }
   if (/공휴/.test(noticeBlob) && excludeHoliday !== 'Y') scheduleWarn = true;
-  return { id, url: `${BASE}/taste/${id}`, region, name, channel, platformCategory, address, deadline, content, hours, days, excludeHoliday, scheduleWarn };
+  // 대표 썸네일: og:image(캠페인 이미지). 디너의여왕은 og:image가 'https://dinnerqueen.net'+실제CDN으로 이중접두되는 버그가 있어 교정.
+  let thumbnail = (metaContent(html, 'og:image') || '').trim().replace(/^https?:\/\/dinnerqueen\.net(?=https?:\/\/)/i, '');
+  return { id, url: `${BASE}/taste/${id}`, region, name, channel, platformCategory, address, deadline, content, hours, days, excludeHoliday, scheduleWarn, thumbnail };
 }
 
 // 정규화 + 제외 판정 → 스테이징 후보 or null(제외)
@@ -478,10 +480,10 @@ async function runDinnerqueen({ db, mode = 'jeonche', limit = 40, region = '서�
         else {
           const ins = await db.execute({
             sql: `INSERT OR IGNORE INTO scraped_items
-              (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, status)
-              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
+              (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, thumbnail, status)
+              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
             args: [platform, id, it.url, it.name, it.address, it.category, it.channel, it.content, it.deadline || '',
-              it.hours || '', it.days || '', it.excludeHoliday === 'Y' ? 1 : 0, it.flags || '', cls.status, cls.matchedPlaceId],
+              it.hours || '', it.days || '', it.excludeHoliday === 'Y' ? 1 : 0, it.flags || '', cls.status, cls.matchedPlaceId, it.thumbnail || ''],
           });
           if (ins.rowsAffected > 0) staged++;
           ok = true;
@@ -704,22 +706,25 @@ async function runFoblog({ db, limit = 40, dedupe: _dedupe = null }) {
       if (!channel) flags.push('채널확인');
       flags.push('가능요일확인'); // 상세 로그인월이라 요일/시간 미확보 → 검수에서 확인
       const item = { name, url: `${FB_BASE}/campaign/${cid}/`, channel, category, address, deadline, content, hours: '', days: '', excludeHoliday: '', flags: flags.join(' ') };
+      // 대표 썸네일: 목록 item의 PRID+IMGKEY → 포블로그 CloudFront(상세가 로그인월이라 목록 필드로 구성).
+      //  URL 형식은 리스트 렌더 JS(main.js) `.../public/pr/{PRID}/thumbnail/{IMGKEY}`에서 확인. (CloudFront가 octet-stream로 주지만 실제 JPEG, img로 렌더됨)
+      const fbThumb = (it.PRID && it.IMGKEY) ? `https://d3oxv6xcx9d0j1.cloudfront.net/public/pr/${it.PRID}/thumbnail/${it.IMGKEY}` : '';
       const cls = classify(item, dedupe, today);
       if (cls.status === 'dup_active') { dupActive++; continue; }
       const prev = stagedByCid.get(cid);
       if (prev === 'rejected') {
         // 과거 rejected(만료로 제외됐던 것)가 다시 활성 → UNIQUE로 INSERT OR IGNORE가 막으니 그 행을 UPDATE로 재활성(pending/auto_seen=0).
         await db.execute({
-          sql: `UPDATE scraped_items SET source_url=?, name=?, address=?, category=?, channel=?, content=?, deadline=?, hours='', days='', exclude_holiday=0, flags=?, dedupe_status=?, matched_place_id=?, status='pending', auto_seen=0, auto_note='', reviewed_at=NULL WHERE platform='포블로그' AND source_id=?`,
-          args: [item.url, name, address, category, channel, content, deadline || '', item.flags || '', cls.status, cls.matchedPlaceId, cid],
+          sql: `UPDATE scraped_items SET source_url=?, name=?, address=?, category=?, channel=?, content=?, deadline=?, hours='', days='', exclude_holiday=0, flags=?, dedupe_status=?, matched_place_id=?, thumbnail=?, status='pending', auto_seen=0, auto_note='', reviewed_at=NULL WHERE platform='포블로그' AND source_id=?`,
+          args: [item.url, name, address, category, channel, content, deadline || '', item.flags || '', cls.status, cls.matchedPlaceId, fbThumb, cid],
         });
         staged++;
       } else {
         const ins = await db.execute({
           sql: `INSERT OR IGNORE INTO scraped_items
-            (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, status)
-            VALUES (?,?,?,?,?,?,?,?,?,'','',0,?,?,?,'pending')`,
-          args: [platform, cid, item.url, name, address, category, channel, content, deadline || '', item.flags || '', cls.status, cls.matchedPlaceId],
+            (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, thumbnail, status)
+            VALUES (?,?,?,?,?,?,?,?,?,'','',0,?,?,?,?,'pending')`,
+          args: [platform, cid, item.url, name, address, category, channel, content, deadline || '', item.flags || '', cls.status, cls.matchedPlaceId, fbThumb],
         });
         if (ins.rowsAffected > 0) staged++;
       }
@@ -825,8 +830,12 @@ function gnParseCards(html) {
     title = title.replace(/\[(블로그|클립|인스타그램|릴스|유튜브|blog|clip|insta|reels|youtube)\]/gi, '').replace(/\s+/g, ' ').trim(); // 채널 대괄호 위치 무관 제거
     const benefit = ((/<dd class='sub_tit'>([^<]*)</.exec(card) || [])[1] || '').trim();     // 제공내역
     const dday = ((/class='day_c'>([^<]+)</.exec(card) || [])[1] || '').trim();
+    // 대표 썸네일: imgArea의 thumb_img src(프로토콜상대 //gangnam-review.net/data/file/cmp/...). https: 접두.
+    let thumb = ((/class='imgArea'[\s\S]*?<img[^>]*\bsrc='([^']+)'/.exec(card) || [])[1] || '').trim();
+    if (thumb.startsWith('//')) thumb = 'https:' + thumb;
+    else if (thumb.startsWith('/')) thumb = GN_BASE + thumb;
     const tm = title.match(/^\[([^\]]+)\]\s*(.+)$/);
-    items.push({ id, type, channel: GN_CH[ch] || '블로그', region: tm ? tm[1].trim() : '', name: (tm ? tm[2] : title).trim(), benefit, dday });
+    items.push({ id, type, channel: GN_CH[ch] || '블로그', region: tm ? tm[1].trim() : '', name: (tm ? tm[2] : title).trim(), benefit, dday, thumb });
   }
   return items;
 }
@@ -907,9 +916,9 @@ async function runGangnam({ db, limit = 8000, deadlineTs = 0, dedupe: _dedupe = 
       const d = await gnScrapeDetail(c.id, c.name);
       const ins = await db.execute({
         sql: `INSERT OR IGNORE INTO scraped_items
-          (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, status)
-          VALUES (?,?,?,?,?,?,?,?,?,'',?,?,'',?,?,'pending')`,
-        args: [platform, c.id, GN_BASE + '/cp/?id=' + c.id, c.name, d.address || c.region, category, c.channel, c.benefit, deadline, d.days || '', d.excludeHoliday || 0, cls.status, cls.matchedPlaceId],
+          (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, thumbnail, status)
+          VALUES (?,?,?,?,?,?,?,?,?,'',?,?,'',?,?,?,'pending')`,
+        args: [platform, c.id, GN_BASE + '/cp/?id=' + c.id, c.name, d.address || c.region, category, c.channel, c.benefit, deadline, d.days || '', d.excludeHoliday || 0, cls.status, cls.matchedPlaceId, c.thumb || ''],
       });
       if (ins.rowsAffected > 0) staged++;
     } catch (e) { failed++; }
@@ -1233,6 +1242,15 @@ function soAddress(html) {
   const m = html.match(/map_adress[\s\S]*?txt_short[^>]*>\s*([^<]+?)\s*</);
   return m ? m[1].replace(/\s+/g, ' ').trim() : '';
 }
+// 대표 썸네일: 상세의 campaign_detail 업로드 사진 중 이 캠페인 id(_c_ 또는 _c.)가 박힌 것.
+//  사이드바의 campaign_list(다른 캠페인 썸네일)는 제외해야 하므로 반드시 campaign_detail 경로 + 캠페인 id 일치. thumb- 축소본 우선.
+function soThumb(html, c) {
+  const h = String(html || ''), id = String(c);
+  const thumb = h.match(new RegExp('https?:\\/\\/[^"\'\\s()]*\\/data\\/campaign_detail\\/\\d+\\/thumb-[^"\'\\s()]*_' + id + '_[^"\'\\s()]*\\.(?:jpg|jpeg|png|webp)', 'i'));
+  if (thumb) return thumb[0];
+  const full = h.match(new RegExp('https?:\\/\\/[^"\'\\s()]*\\/data\\/campaign_detail\\/\\d+\\/[^"\'\\s()]*_' + id + '\\.(?:jpg|jpeg|png|webp)', 'i'));
+  return full ? full[0] : '';
+}
 function soContent(txt, html) {
   // 협찬내용 = 크리에이터모집 위의 tit_v3 (예: "70,000원 상당의 자유이용권")
   let c = ((html && html.match(/tit_v3[^>]*>([\s\S]*?)<\/strong>/)) || [])[1] || '';
@@ -1261,7 +1279,7 @@ async function soScrapeDetail(c) {
   const hd = rbHoursDays(txt); // "방문가능시간 : 월~일 17:30~19:30" — 링블과 동일 형식
   let address = soAddress(html);
   if (name) address = address.replace(new RegExp('\\s*' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*$'), '').trim(); // 주소 뒤 매장명 제거
-  return { name, channel, content: soContent(txt, html), address, days: hd.days, hours: hd.hours, excludeHoliday: hd.excludeHoliday, deadline: soDeadline(txt), placeUrl: (html.match(/https?:\/\/naver\.me\/[A-Za-z0-9]+/) || [])[0] || '' };
+  return { name, channel, content: soContent(txt, html), address, days: hd.days, hours: hd.hours, excludeHoliday: hd.excludeHoliday, deadline: soDeadline(txt), thumbnail: soThumb(html, c), placeUrl: (html.match(/https?:\/\/naver\.me\/[A-Za-z0-9]+/) || [])[0] || '' };
 }
 const soParseList = (html) => [...new Set([...html.matchAll(/campaign\/\?c=(\d+)/g)].map((m) => Number(m[1])))];
 async function runSeouloba({ db, limit = 300, deadlineTs = 0, dedupe: _dedupe = null }) {
@@ -1291,9 +1309,9 @@ async function runSeouloba({ db, limit = 300, deadlineTs = 0, dedupe: _dedupe = 
         if (cls.status === 'dup_active') { dupActive++; continue; }
         const ins = await db.execute({
           sql: `INSERT OR IGNORE INTO scraped_items
-            (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, status)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'',?,?,'pending')`,
-          args: [platform, c, `${SO_BASE}/campaign/?c=${c}`, d.name, d.address, category, d.channel, d.content, d.deadline || '', d.hours || '', d.days || '', d.excludeHoliday || 0, cls.status, cls.matchedPlaceId],
+            (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, thumbnail, status)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'',?,?,?,'pending')`,
+          args: [platform, c, `${SO_BASE}/campaign/?c=${c}`, d.name, d.address, category, d.channel, d.content, d.deadline || '', d.hours || '', d.days || '', d.excludeHoliday || 0, cls.status, cls.matchedPlaceId, d.thumbnail || ''],
         });
         if (ins.rowsAffected > 0) staged++;
       } catch (e) { failed++; }
@@ -1749,11 +1767,13 @@ async function runOhmyblog({ db, limit = 400, deadlineTs = 0, dedupe: _dedupe = 
         if (cls.status === 'dup_active') { dupActive++; continue; }
         const flags = [];
         if (!auto) flags.push('카테고리확인(기본값 음식점)');
+        // 대표 썸네일: 목록 c.thumbnail(상대경로) → 오마이블로그 베이스
+        const ombThumb = c.thumbnail ? `${OMB_BASE}${String(c.thumbnail).startsWith('/') ? '' : '/'}${c.thumbnail}` : '';
         const ins = await db.execute({
           sql: `INSERT OR IGNORE INTO scraped_items
-            (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, status)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
-          args: [platform, id, `${OMB_BASE}/productDetail.apsl?app_seq=${id}`, name, address, category, channel, content, deadline, hours, days, excludeHoliday, flags.join(' '), cls.status, cls.matchedPlaceId],
+            (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, thumbnail, status)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
+          args: [platform, id, `${OMB_BASE}/productDetail.apsl?app_seq=${id}`, name, address, category, channel, content, deadline, hours, days, excludeHoliday, flags.join(' '), cls.status, cls.matchedPlaceId, ombThumb],
         });
         if (ins.rowsAffected > 0) staged++;
       } catch (e) { failed++; }
@@ -1983,7 +2003,11 @@ function rrParseDetail(html) {
   if (!content) content = dd('체험권 정보');
   const chanRaw = dd('홍보채널');
   const channel = [...new Set(String(chanRaw).split(/[\s,/]+/).map((s) => RR_CH[s]).filter(Boolean))].join(',');
-  return { name, address, deadline, content, visitType, channel };
+  // 대표 썸네일: 상세 og:image(캠페인 사진). 사이트 공통 og(upload/siteset/og_image.jpg)·로고는 제외.
+  // ⚠️ 라미라미는 로그인 전용이라 비인증 live 검증 불가 — og:image 표준 가정(캠페인별 이미지 없으면 빈값 폴백).
+  let thumbnail = (html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) || html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i) || [])[1] || '';
+  if (/siteset|og_image|\/logo/i.test(thumbnail)) thumbnail = '';
+  return { name, address, deadline, content, visitType, channel, thumbnail };
 }
 
 // 스테이징 대상이 아닌 항목(만료/배송형/이름없음)을 rejected로 한 번 기록 → 다음 패스에 doneIds가 걸러 재요청 방지.
@@ -2047,9 +2071,9 @@ async function runRamirami({ db, limit = 300, deadlineTs = 0, dedupe: _dedupe = 
           // 라미라미는 예약제라 고정 요일/시간이 없는 게 정상 → 경고 플래그로 넣지 않음(오토파일럿이 전건 검수보류하던 원인)
           const ins = await db.execute({
             sql: `INSERT OR IGNORE INTO scraped_items
-              (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, status)
-              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
-            args: [platform, uid, url, d.name, d.address, category, channel, d.content || '', d.deadline || '', '', '', 0, flags.join(' '), cls.status, cls.matchedPlaceId],
+              (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, thumbnail, status)
+              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
+            args: [platform, uid, url, d.name, d.address, category, channel, d.content || '', d.deadline || '', '', '', 0, flags.join(' '), cls.status, cls.matchedPlaceId, d.thumbnail || ''],
           });
           if (ins.rowsAffected > 0) staged++;
         } catch (e) { failed++; }
@@ -2161,7 +2185,11 @@ function mbParseDetail(html) {
       hours = hours.slice(0, 90);
     }
   }
-  return { name, address, deadline, content, hours, days, excludeHoliday };
+  // 대표 썸네일: 상세 og:image(캠페인 사진). 공통 로고/기본이미지는 제외.
+  // ⚠️ 미블은 쿠키 로그인 전용이라 비인증 live 검증 불가 — og:image 표준 가정(없으면 빈값 폴백).
+  let thumbnail = (html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) || html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i) || [])[1] || '';
+  if (/og_image|default|\/logo|placeholder/i.test(thumbnail)) thumbnail = '';
+  return { name, address, deadline, content, hours, days, excludeHoliday, thumbnail };
 }
 
 // 스테이징 대상 아님(만료/이름없음)을 rejected로 기록 → 다음 패스 doneIds가 재요청 차단(라미라미 rrMarkSeen와 동일).
@@ -2220,9 +2248,9 @@ async function runMrblog({ db, limit = 400, deadlineTs = 0, dedupe: _dedupe = nu
         if (!it.channel) flags.push('채널확인');
         const ins = await db.execute({
           sql: `INSERT OR IGNORE INTO scraped_items
-            (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, status)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
-          args: [platform, it.id, url, d.name, d.address, category, channel, d.content || '', d.deadline || '', d.hours || '', d.days || '', d.excludeHoliday ? 1 : 0, flags.join(' '), cls.status, cls.matchedPlaceId],
+            (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, thumbnail, status)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
+          args: [platform, it.id, url, d.name, d.address, category, channel, d.content || '', d.deadline || '', d.hours || '', d.days || '', d.excludeHoliday ? 1 : 0, flags.join(' '), cls.status, cls.matchedPlaceId, d.thumbnail || ''],
         });
         if (ins.rowsAffected > 0) staged++;
       } catch (e) { failed++; }
@@ -2301,7 +2329,9 @@ function avParseDetail(html) {
   const cm = h.match(/data-countdown1="(\d{4})\/(\d{1,2})\/(\d{1,2})/);
   if (cm) deadline = `${cm[1]}-${cm[2].padStart(2, '0')}-${cm[3].padStart(2, '0')}`;
   if (!deadline) { const pm = avStrip(h).match(/남음\s*\(\s*(\d{2})\.\s*(\d{1,2})\.\s*(\d{1,2})\s*\)/); if (pm) deadline = `20${pm[1]}-${pm[2].padStart(2, '0')}-${pm[3].padStart(2, '0')}`; }
-  return { name, address, deadline, content, channel, hours, days, excludeHoliday, visitType };
+  // 대표 썸네일: 상세 og:image(캠페인 업로드 사진, /data/campaign/thumb/...). 매장 공통 로고가 아니라 캠페인별 이미지.
+  const thumbnail = metaContent(h, 'og:image');
+  return { name, address, deadline, content, channel, hours, days, excludeHoliday, visitType, thumbnail };
 }
 
 async function avFetchList(page) {
@@ -2392,9 +2422,9 @@ async function runAssaview({ db, limit = 400, deadlineTs = 0, dedupe: _dedupe = 
         if (!d.hours) flags.push('가능시간확인');
         const ins = await db.execute({
           sql: `INSERT OR IGNORE INTO scraped_items
-            (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, status)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
-          args: [platform, id, url, d.name, d.address, category, channel, d.content || '', d.deadline || '', d.hours || '', d.days || '', d.excludeHoliday ? 1 : 0, flags.join(' '), cls.status, cls.matchedPlaceId],
+            (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, thumbnail, status)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
+          args: [platform, id, url, d.name, d.address, category, channel, d.content || '', d.deadline || '', d.hours || '', d.days || '', d.excludeHoliday ? 1 : 0, flags.join(' '), cls.status, cls.matchedPlaceId, d.thumbnail || ''],
         });
         if (ins.rowsAffected > 0) staged++;
       } catch (e) { failed++; }
@@ -2526,7 +2556,9 @@ function cpParseDetail(html) {
   // 협찬 내용 = 실제 제공내역(상단 .etc2) + 참고사항에서 방문시간/요일/공휴일 파싱.
   const content = cpProvide(h);
   const v = cpVisitInfo(cpRefText(h));
-  return { name, address, deadline, channel, content, hours: v.hours, days: v.days, excludeHoliday: v.excludeHoliday };
+  // 대표 썸네일: 상세 og:image(캠페인 대표 사진, /data/main/...). 매장 공통이 아니라 캠페인별 이미지.
+  const thumbnail = metaContent(h, 'og:image');
+  return { name, address, deadline, channel, content, hours: v.hours, days: v.days, excludeHoliday: v.excludeHoliday, thumbnail };
 }
 
 async function cpFetchList(page) {
@@ -2592,9 +2624,9 @@ async function runCometoplay({ db, limit = 400, deadlineTs = 0, dedupe: _dedupe 
         if (!d.hours) flags.push('가능시간확인'); // 참고사항에서 시간 못 뽑은 경우만
         const ins = await db.execute({
           sql: `INSERT OR IGNORE INTO scraped_items
-            (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, status)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
-          args: [platform, id, url, d.name, d.address, category, channel, d.content || '', d.deadline || '', d.hours || '', d.days || '', d.excludeHoliday ? 1 : 0, flags.join(' '), cls.status, cls.matchedPlaceId],
+            (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, thumbnail, status)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
+          args: [platform, id, url, d.name, d.address, category, channel, d.content || '', d.deadline || '', d.hours || '', d.days || '', d.excludeHoliday ? 1 : 0, flags.join(' '), cls.status, cls.matchedPlaceId, d.thumbnail || ''],
         });
         if (ins.rowsAffected > 0) staged++;
       } catch (e) { failed++; }
@@ -3093,6 +3125,9 @@ async function runPickly({ db, limit = 100, deadlineTs = 0, dedupe: _dedupe = nu
       const auto = categoryByKeyword(content + ' ' + name, name);
       const category = auto || PICKLY_CAT[slug] || '기타';
       const url = `${PICKLY_BASE}/business/${id}`;
+      // 대표 썸네일: 상세/목록 imageUrl(상대경로 /objects/businesses/...webp) → 피클리 베이스 접두.
+      const imgPath = String(d.imageUrl || b.imageUrl || '').trim();
+      const thumbnail = imgPath ? (/^https?:\/\//.test(imgPath) ? imgPath : PICKLY_BASE + (imgPath.startsWith('/') ? '' : '/') + imgPath) : '';
       const cls = classify({ name, channel, address }, dedupe, today);
       if (cls.status === 'dup_active') { c.dupActive++; continue; }
       const flags = [];
@@ -3102,16 +3137,16 @@ async function runPickly({ db, limit = 100, deadlineTs = 0, dedupe: _dedupe = nu
       const prev = stagedByUuid.get(id);
       if (prev === 'rejected') {
         await db.execute({
-          sql: `UPDATE scraped_items SET source_url=?, name=?, address=?, category=?, channel=?, content=?, deadline=?, hours=?, days=?, exclude_holiday=?, flags=?, dedupe_status=?, matched_place_id=?, status='pending', auto_seen=0, auto_note='', reviewed_at=NULL WHERE platform='피클리' AND source_id=?`,
-          args: [url, name, address, category, channel, content, deadline, hours, days, 0, flags.join(' '), cls.status, cls.matchedPlaceId, id],
+          sql: `UPDATE scraped_items SET source_url=?, name=?, address=?, category=?, channel=?, content=?, deadline=?, hours=?, days=?, exclude_holiday=?, flags=?, dedupe_status=?, matched_place_id=?, thumbnail=?, status='pending', auto_seen=0, auto_note='', reviewed_at=NULL WHERE platform='피클리' AND source_id=?`,
+          args: [url, name, address, category, channel, content, deadline, hours, days, 0, flags.join(' '), cls.status, cls.matchedPlaceId, thumbnail, id],
         });
         c.staged++;
       } else {
         const ins = await db.execute({
           sql: `INSERT OR IGNORE INTO scraped_items
-            (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, status)
-            VALUES ('피클리',?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
-          args: [id, url, name, address, category, channel, content, deadline, hours, days, 0, flags.join(' '), cls.status, cls.matchedPlaceId],
+            (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, thumbnail, status)
+            VALUES ('피클리',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
+          args: [id, url, name, address, category, channel, content, deadline, hours, days, 0, flags.join(' '), cls.status, cls.matchedPlaceId, thumbnail],
         });
         if (ins.rowsAffected > 0) c.staged++;
       }
