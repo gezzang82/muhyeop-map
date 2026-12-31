@@ -4753,6 +4753,51 @@ function exitFavMode() {
 }
 
 // 즐겨찾기 모드 사이드바 — 로그인 안내 / 로딩 / 빈 / 내 즐겨찾기 전체(마감임박순, 모집없음은 맨 아래)
+// 즐겨찾기 전용 카드(Figma 2554:59395): [썸네일56 + 매장명›/주소 + ★금색] + 테두리박스(활성 캠페인 전부: 채널+content+D-day + "{플랫폼} 신청하기" CTA). 홈 카드와 다른 '펼침형' 레이아웃.
+function favItemHtml(place) {
+  const active = getActiveCampaigns(place.id);
+  const chevron = `<svg class="fav-name-arrow" width="4" height="8" viewBox="0 0 4 8" fill="none"><path d="M0.5 0.6L3.2 4L0.5 7.4" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  let boxHtml;
+  if (active.length) {
+    boxHtml = active.map((c, i) => {
+      const dl = getDeadlineText(c.deadline);
+      const ddayHtml = dl ? `<span class="fav-dday ${dl.urgent ? 'urgent' : ''}">${dl.text}</span>` : '';
+      const chIconsHtml = (c.channels || []).map(ch => CHANNEL_ICONS[ch] ? `<img src="${CHANNEL_ICONS[ch]}" width="20" height="20" alt="${ch}">` : '').join('');
+      const slug = PLATFORM_SLUG[c.platform];
+      const platIc = slug ? `<img class="fav-apply-ic" src="image/pin_plat_${slug}.png" width="24" height="24" alt="">` : '';
+      const _link = campaignLink(c);
+      const applyHtml = _link
+        ? `<a class="fav-apply-box" href="${httpUrl(_link)}" target="_blank" onclick="event.stopPropagation();trackCampaignClick(${c.id})">${platIc}<span class="fav-apply-text">${c.platform} 신청하기</span></a>`
+        : `<div class="fav-apply-box fav-apply-box--none">${platIc}<span class="fav-apply-text">${c.platform}</span></div>`;
+      const divider = i > 0 ? '<div class="fav-camp-divider"></div>' : '';
+      return `${divider}<div class="fav-camp">
+        <div class="fav-camp-head">
+          ${chIconsHtml ? `<span class="fav-ch-icons">${chIconsHtml}</span>` : ''}
+          <span class="fav-camp-title">${c.content}</span>
+          ${ddayHtml}
+        </div>
+        ${applyHtml}
+      </div>`;
+    }).join('');
+  } else {
+    boxHtml = `<div class="fav-camp-empty">현재 모집 중인 캠페인이 없습니다.</div>`;
+  }
+  return `<div class="fav-card">
+    <div class="fav-head" onclick="focusPlace(${place.id})">
+      ${placeThumbHtml(place, 'fav-thumb')}
+      <div class="fav-head-body">
+        <div class="fav-name-row">
+          <span class="fav-name">${place.name}</span>
+          ${chevron}
+          ${favStarHtml(place.id)}
+        </div>
+        <div class="fav-address">${place.address || ''}</div>
+      </div>
+    </div>
+    <div class="fav-camp-box-wrap"><div class="fav-camp-box">${boxHtml}</div></div>
+  </div>`;
+}
+
 function renderFavSidebar(list, countEl) {
   _sbRenderedBounds = null;   // 즐겨찾기 모드는 뷰포트 무관 → stale/뷰변경 판정 비활성
   if (!currentUser) {
@@ -4804,7 +4849,7 @@ function renderFavSidebar(list, countEl) {
   const guideHtml = isOperator()
     ? `<div class="fav-ai-guide"><span class="fav-ai-guide-dot" aria-hidden="true">•</span><span class="fav-ai-guide-txt">✨ AI 비서(피클·뮤즈)에게 <b>“무협맵 즐겨찾기 신청해줘”</b>라고 해보세요 — 한 번에 신청돼요</span></div>`
     : '';
-  list.innerHTML = guideHtml + favPlaces.map(sidebarItemHtml).join('');
+  list.innerHTML = guideHtml + favPlaces.map(favItemHtml).join('');
   updateSidebarListFade();
 }
 
