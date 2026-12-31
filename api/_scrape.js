@@ -1606,11 +1606,13 @@ async function runReviewnote({ db, limit = 300, deadlineTs = 0, region = '', ded
         const category = categoryByKeyword(o.offer || '', name) || RN_CAT[(o.category || {}).title] || '기타';
         const cls = classify({ name, channel, address }, dedupe, today);
         if (cls.status === 'dup_active') { dupActive++; try { await db.execute({ sql: "INSERT INTO reviewnote_seen (source_id, last_at) VALUES (?, datetime('now')) ON CONFLICT(source_id) DO UPDATE SET last_at = datetime('now')", args: [id] }); } catch (e) {} continue; } // 이미 활성=중복 → seen 적립해 다음 패스부터 네이버 재해석 스킵
+        // 대표 썸네일: 목록 o.imageKey(Firebase Storage 키) → 리뷰노트 Cloudflare 이미지 리사이저 URL(사이트가 쓰는 640px)
+        const rnThumb = o.imageKey ? `https://img.reviewnote.cloud/cdn-cgi/image/width=640,quality=60,format=auto,fit=scale-down/https://firebasestorage.googleapis.com/v0/b/reviewnote-e92d9.appspot.com/o/${encodeURIComponent(o.imageKey)}?alt=media` : '';
         const ins = await db.execute({
           sql: `INSERT OR IGNORE INTO scraped_items
-            (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, status)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'',?,?,'pending')`,
-          args: [platform, id, `${RN_BASE}/campaigns/${id}`, name, address, category, channel, o.offer || '', rnDeadline(o.applyEndAt), hours, days, exHol, cls.status, cls.matchedPlaceId],
+            (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, thumbnail, status)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'',?,?,?,'pending')`,
+          args: [platform, id, `${RN_BASE}/campaigns/${id}`, name, address, category, channel, o.offer || '', rnDeadline(o.applyEndAt), hours, days, exHol, cls.status, cls.matchedPlaceId, rnThumb],
         });
         if (ins.rowsAffected > 0) { staged++; try { await db.execute({ sql: "DELETE FROM reviewnote_geofail WHERE source_id = ?", args: [id] }); } catch (e) {} } // 복구 시 실패기록 정리
       } catch (e) { failed++; }
@@ -1882,11 +1884,13 @@ async function runGooddas({ db, limit = 400, deadlineTs = 0, dedupe: _dedupe = n
         const flags = [];
         if (!auto) flags.push('카테고리확인(기본값 음식점)');
         if (!hours) flags.push('가능시간확인');
+        // 대표 썸네일: 목록 c.mainImgPath(상대경로) → 구구다스 CloudFront 베이스
+        const gdThumb = c.mainImgPath ? `https://d26jvdwwu11rjl.cloudfront.net/${String(c.mainImgPath).replace(/^\/+/, '')}` : '';
         const ins = await db.execute({
           sql: `INSERT OR IGNORE INTO scraped_items
-            (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, status)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
-          args: [platform, id, `${GD_BASE}/amz/cmpn/amzCmpnDtl.do?cmpnId=${id}`, name, address, category, channel, content, deadline, hours, days, excludeHoliday, flags.join(' '), cls.status, cls.matchedPlaceId],
+            (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, thumbnail, status)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
+          args: [platform, id, `${GD_BASE}/amz/cmpn/amzCmpnDtl.do?cmpnId=${id}`, name, address, category, channel, content, deadline, hours, days, excludeHoliday, flags.join(' '), cls.status, cls.matchedPlaceId, gdThumb],
         });
         if (ins.rowsAffected > 0) staged++;
       } catch (e) { failed++; }
