@@ -1611,7 +1611,7 @@ body.pc-reportissue-mode #reportOverlay .btn-next {
 .fav-apply-box--none { cursor: default; }
 .fav-apply-ic { display: block; flex-shrink: 0; }
 .fav-apply-text { font-size: 14px; font-weight: 600; color: #333; }
-.fav-camp-empty { font-size: 15px; color: #999; }
+.fav-camp-empty { width: 100%; text-align: center; font-size: 15px; color: #999; }
 
 /* 기존 sidebar-card 호환 유지 */
 .sidebar-card {
@@ -1872,7 +1872,7 @@ body.fav-mode #pcAppDownload { display: none !important; }
 .iw-address > span, .detail-address > span { min-width: 0; }
 
 /* 최초제보자 */
-.iw-meta-founder { padding: 0 20px 0; display: flex; flex-direction: column; gap: 12px; }
+.iw-meta-founder { padding: 12px 20px 0; display: flex; flex-direction: column; gap: 12px; }
 /* 첫 후기 pill(Figma 2550:67786) */
 .iw-founder { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 16px; background: #fff; border: 1px solid #eee; border-radius: 8px; box-shadow: 0 2px 2px rgba(0,0,0,0.04); text-decoration: none; }
 .iw-founder-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
@@ -3988,6 +3988,8 @@ body.pc-community-mode .cm-region-tabs.cm-region-stuck { background: #f7f9fa; }
 .rv-sort-opt:hover { background: #f7f7f7; }
 .rv-cards { display: flex; flex-direction: column; gap: 14px; }
 .rv-card { display: flex; gap: 16px; cursor: pointer; }
+/* 매장 상세 후기탭: 카드 사이 구분선(Figma 2550:67963) — 커뮤니티 피드(#cmBody .rv-cards)는 제외 */
+.rv-pane-review .rv-card + .rv-card { border-top: 1px solid #eee; padding-top: 14px; }
 .rv-thumb { position: relative; width: 88px; height: 88px; flex-shrink: 0; border-radius: 8px; overflow: hidden; background: #eee; }
 .rv-del {
   position: absolute; right: 0; bottom: 0; width: 24px; height: 24px;

@@ -4756,7 +4756,7 @@ function exitFavMode() {
 // 즐겨찾기 전용 카드(Figma 2554:59395): [썸네일56 + 매장명›/주소 + ★금색] + 테두리박스(활성 캠페인 전부: 채널+content+D-day + "{플랫폼} 신청하기" CTA). 홈 카드와 다른 '펼침형' 레이아웃.
 function favItemHtml(place) {
   const active = getActiveCampaigns(place.id);
-  const chevron = `<svg class="fav-name-arrow" width="4" height="8" viewBox="0 0 4 8" fill="none"><path d="M0.5 0.6L3.2 4L0.5 7.4" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const chevron = `<svg class="fav-name-arrow" width="5" height="9" viewBox="0 0 5 9" fill="none"><path d="M0.6 0.8L4 4.5L0.6 8.2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   let boxHtml;
   if (active.length) {
     boxHtml = active.map((c, i) => {
@@ -8897,7 +8897,9 @@ function switchPcTab(tab) {
   if (tab === 'myinfo') {
     openPcMyInfo();
   } else {
-    pcMyCloseSubs(null);
+    // 현재 탭이 여는 서브 오버레이(신고하기=reportOverlay, 안내=aboutOverlay)는 닫지 않음
+    // — 위 reportissue/about 블록이 방금 연 .open을 pcMyCloseSubs가 다시 지우던 버그 방지
+    pcMyCloseSubs(tab === 'reportissue' ? 'reportOverlay' : tab === 'about' ? 'aboutOverlay' : null);
   }
 
   // 협찬찾기로 복귀 시 "모집 중인 협찬" 리스트 스크롤을 맨 위로
