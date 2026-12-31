@@ -297,7 +297,8 @@ async function approveStagedImpl(id) {
       body: JSON.stringify({
         placeId: place.id, platform: r.platform || '디너의여왕', channels, content: r.content,
         deadline: r.deadline || '', link: r.source_url || '', operatingDays,
-        operatingHours: r.hours || '', excludeHoliday: !!r.exclude_holiday, source: 'admin'
+        operatingHours: r.hours || '', excludeHoliday: !!r.exclude_holiday,
+        thumbnail: r.thumbnail || '', source: 'admin'
       })
     });
     const camp = await cres.json();

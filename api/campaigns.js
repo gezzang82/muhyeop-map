@@ -459,7 +459,7 @@ module.exports = async function handler(req, res) {
     const {
       placeId, platform, channels, content, deadline, link,
       operatingDays, operatingHours, excludeHoliday,
-      reporterBlog, reporterInstagram, reporterUrl, source
+      reporterBlog, reporterInstagram, reporterUrl, source, thumbnail
     } = req.body || {};
     if (!placeId || !platform || !content || !channels?.length) {
       return res.status(400).json({ error: 'placeId, platform, content, channels는 필수입니다.' });
@@ -490,11 +490,13 @@ module.exports = async function handler(req, res) {
     }
     const userId = session ? session.userId : null;
     const result = await db.execute({
-      sql: `INSERT INTO campaigns (place_id, platform, channels, content, deadline, link, operating_days, operating_hours, exclude_holiday, reporter_nickname, reporter_email, reporter_blog, reporter_instagram, reporter_url, source, user_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      sql: `INSERT INTO campaigns (place_id, platform, channels, content, deadline, link, operating_days, operating_hours, exclude_holiday, thumbnail, reporter_nickname, reporter_email, reporter_blog, reporter_instagram, reporter_url, source, user_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         placeId, platform, JSON.stringify(channels || []), content, deadline || '', link || '',
         JSON.stringify(operatingDays || []), operatingHours || '', excludeHoliday ? 1 : 0,
+        // 썸네일은 수집 승인(admin)분만 수용 — 유저 제보의 임의 이미지 URL 주입 방지
+        source === 'admin' ? String(thumbnail || '').slice(0, 500) : '',
         reporterNickname || '', reporterEmail || '', reporterBlog || '', reporterInstagram || '', reporterUrl || '',
         source === 'admin' ? 'admin' : 'user', userId
       ]

@@ -170,10 +170,10 @@ async function insertCampaign(db, placeId, r, category) {
   const channels = JSON.stringify(csv(r.channel));
   const operatingDays = JSON.stringify(csv(r.days));
   const res = await db.execute({
-    sql: `INSERT INTO campaigns (place_id, platform, channels, content, deadline, link, operating_days, operating_hours, exclude_holiday, reporter_nickname, reporter_email, reporter_blog, reporter_instagram, reporter_url, source, user_id)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', '', '', '', 'ai', NULL)`,
+    sql: `INSERT INTO campaigns (place_id, platform, channels, content, deadline, link, operating_days, operating_hours, exclude_holiday, thumbnail, reporter_nickname, reporter_email, reporter_blog, reporter_instagram, reporter_url, source, user_id)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', '', '', '', 'ai', NULL)`,
     args: [placeId, r.platform || '디너의여왕', channels, r.content || '', r.deadline || '',
-      r.source_url || '', operatingDays, r.hours || '', r.exclude_holiday ? 1 : 0],
+      r.source_url || '', operatingDays, r.hours || '', r.exclude_holiday ? 1 : 0, r.thumbnail || ''],
   });
   return Number(res.lastInsertRowid);
 }

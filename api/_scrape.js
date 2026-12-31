@@ -744,6 +744,8 @@ async function runFoblog({ db, limit = 40, dedupe: _dedupe = null }) {
 
 // 플랫폼 디스패처
 async function runScrape({ db, platform, mode, limit, region, deadlineTs, dedupe }) {
+  // scraped_items.thumbnail 컬럼 보장(선반영돼 있으나 구 DB 대비 방어 — 중복이면 catch로 무시)
+  try { await db.execute("ALTER TABLE scraped_items ADD COLUMN thumbnail TEXT"); } catch (_e) {}
   if (platform === 'foblog' || platform === '포블로그') return runFoblog({ db, limit, dedupe });
   if (platform === 'gangnam' || platform === '강남맛집') return runGangnam({ db, limit, deadlineTs, dedupe });
   if (platform === 'ringble' || platform === '링블') return runRingble({ db, limit, deadlineTs, dedupe });
@@ -2774,11 +2776,13 @@ async function revuStageItem(db, it, dedupe, today, seen, doneIds, seenVC, token
   }
   // 인스타그램으로 잡혔지만 상세가 릴스 전용(reels_only)이면 릴스로 교정(레뷰는 목록 media에 릴스 구분 없음)
   if (channel === '인스타그램' && /reels/i.test(shortForm)) channel = '릴스';
+  // 대표 썸네일: 목록 it.thumbnail(weble.net CDN 전체 URL)
+  const thumbnail = String(it.thumbnail || '').trim();
   const ins = await db.execute({
     sql: `INSERT OR IGNORE INTO scraped_items
-      (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, status)
-      VALUES ('레뷰',?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
-    args: [id, url, name, address, category, channel, content, deadline || '', hours, days, excludeHoliday, flags.join(' '), cls.status, cls.matchedPlaceId],
+      (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, thumbnail, status)
+      VALUES ('레뷰',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
+    args: [id, url, name, address, category, channel, content, deadline || '', hours, days, excludeHoliday, flags.join(' '), cls.status, cls.matchedPlaceId, thumbnail],
   });
   if (ins.rowsAffected > 0) c.staged++;
 }
@@ -2970,6 +2974,8 @@ async function runPopomon({ db, limit = 400, deadlineTs = 0, dedupe: _dedupe = n
       const auto = categoryByKeyword(content + ' ' + name, name);
       const category = auto || POP_CAT[String(it.CT_type || '').toUpperCase()] || '기타';
       const url = `https://popomon.com/campaign/${id}`;
+      // 대표 썸네일: 목록 it.thumb_img(CloudFront 전체 URL)
+      const thumbnail = String(it.thumb_img || '').trim();
       const cls = classify({ name, channel, address }, dedupe, today);
       if (cls.status === 'dup_active') { c.dupActive++; continue; }
       const flags = [];
@@ -2978,16 +2984,16 @@ async function runPopomon({ db, limit = 400, deadlineTs = 0, dedupe: _dedupe = n
       if (prev === 'rejected') {
         // 과거 rejected가 다시 활성 → UNIQUE 때문에 INSERT OR IGNORE가 막으니 UPDATE로 재활성(pending/auto_seen=0).
         await db.execute({
-          sql: `UPDATE scraped_items SET source_url=?, name=?, address=?, category=?, channel=?, content=?, deadline=?, hours=?, days=?, exclude_holiday=?, flags=?, dedupe_status=?, matched_place_id=?, status='pending', auto_seen=0, auto_note='', reviewed_at=NULL WHERE platform='포포몬' AND source_id=?`,
-          args: [url, name, address, category, channel, content, deadline || '', hours, days, excludeHoliday, flags.join(' '), cls.status, cls.matchedPlaceId, id],
+          sql: `UPDATE scraped_items SET source_url=?, name=?, address=?, category=?, channel=?, content=?, deadline=?, hours=?, days=?, exclude_holiday=?, flags=?, dedupe_status=?, matched_place_id=?, thumbnail=?, status='pending', auto_seen=0, auto_note='', reviewed_at=NULL WHERE platform='포포몬' AND source_id=?`,
+          args: [url, name, address, category, channel, content, deadline || '', hours, days, excludeHoliday, flags.join(' '), cls.status, cls.matchedPlaceId, thumbnail, id],
         });
         c.staged++;
       } else {
         const ins = await db.execute({
           sql: `INSERT OR IGNORE INTO scraped_items
-            (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, status)
-            VALUES ('포포몬',?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
-          args: [id, url, name, address, category, channel, content, deadline || '', hours, days, excludeHoliday, flags.join(' '), cls.status, cls.matchedPlaceId],
+            (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, thumbnail, status)
+            VALUES ('포포몬',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
+          args: [id, url, name, address, category, channel, content, deadline || '', hours, days, excludeHoliday, flags.join(' '), cls.status, cls.matchedPlaceId, thumbnail],
         });
         if (ins.rowsAffected > 0) c.staged++;
       }
