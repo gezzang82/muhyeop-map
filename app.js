@@ -2841,13 +2841,22 @@ function earliestDeadlineOf(p) {
   }, Infinity);
 }
 
-// 사이드바 카드 1개(홈·즐겨찾기 공용) — 매장명·채널아이콘·★·주소·캠페인 행(없으면 '모집 없음').
+// 매장 대표 썸네일 HTML — place.thumbnail(향후 백엔드: 활성 캠페인/후기 썸네일) 있으면 핫링크(no-referrer),
+//  없거나 로드 실패 시 카테고리 기본 타일(image/thumb_cat_<slug>.svg)로 폴백. cls로 크기 지정.
+function placeThumbHtml(place, cls) {
+  const slug = CAT_ICON_SLUG[place.category] || 'etc';
+  const fallback = `image/thumb_cat_${slug}.svg`;
+  const url = place.thumbnail || fallback;
+  return `<div class="${cls}"><img src="${url}" alt="" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${fallback}'"></div>`;
+}
+
+// 사이드바 카드 1개(홈·즐겨찾기 공용) — 썸네일·매장명·채널아이콘·★·주소·캠페인 행(없으면 '모집 없음').
 function sidebarItemHtml(place) {
   const active = getActiveCampaigns(place.id);
-  // 채널 아이콘 (중복 제거)
+  // 채널 아이콘 (중복 제거, 16px)
   const channels = [...new Set(active.flatMap(c => c.channels))];
   const channelIconsHtml = channels.map(ch =>
-    CHANNEL_ICONS[ch] ? `<img src="${CHANNEL_ICONS[ch]}" width="20" height="20" alt="${ch}">` : ''
+    CHANNEL_ICONS[ch] ? `<img src="${CHANNEL_ICONS[ch]}" width="16" height="16" alt="${ch}">` : ''
   ).join('');
   // 캠페인 행들
   // 즐겨찾기 모드 + 운영자(개짜장) 미리보기 한정: 각 협찬 행에 '신청 ›'(원본 플랫폼 신청 페이지로 바로 이동).
@@ -2857,12 +2866,17 @@ function sidebarItemHtml(place) {
     const color = getPlatformColor(c.platform);
     const dl = getDeadlineText(c.deadline);
     const ddayHtml = dl ? `<span class="sb-dday ${dl.urgent ? 'urgent' : ''}">${dl.text}</span>` : '';
+    // 플랫폼 원형 아이콘(에셋 있으면) → 없으면 기존 텍스트 태그 폴백
+    const slug = PLATFORM_SLUG[c.platform];
+    const platHtml = slug
+      ? `<img class="sb-plat-ic" src="image/pin_plat_${slug}.png" width="24" height="24" alt="${c.platform}">`
+      : `<span class="sb-platform-tag" style="background:${color}29;color:${color}">${c.platform}</span>`;
     const applyHtml = (showApply && c.link)
       ? `<a class="sb-apply" href="${String(c.link).replace(/"/g, '%22')}" onclick="event.stopPropagation(); openExternal(this.href); return false;">신청<svg class="sb-apply-arrow" width="6" height="10" viewBox="0 0 6 10" fill="none" aria-hidden="true"><path d="M1 1L5 5L1 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>`
       : '';
     return `
       <div class="sb-campaign${applyHtml ? ' has-apply' : ''}">
-        <span class="sb-platform-tag" style="background:${color}29;color:${color}">${c.platform}</span>
+        ${platHtml}
         <span class="sb-content">${c.content}</span>
         ${ddayHtml}
         ${applyHtml}
@@ -2872,13 +2886,18 @@ function sidebarItemHtml(place) {
   const bodyHtml = active.length ? campaignsHtml : '<div class="sb-campaign"><span class="sb-noactive">모집 없음</span></div>';
   return `
     <div class="sb-item" data-pid="${place.id}" onclick="focusPlace(${place.id})">
-      <div class="sb-row-name">
-        <span class="sb-name">${place.name}</span>
-        <div class="sb-channels">${channelIconsHtml}</div>
-        ${favStarHtml(place.id)}
+      <div class="sb-inner">
+        ${placeThumbHtml(place, 'sb-thumb')}
+        <div class="sb-body">
+          <div class="sb-row-name">
+            <span class="sb-name">${place.name}</span>
+            <div class="sb-channels">${channelIconsHtml}</div>
+            ${favStarHtml(place.id)}
+          </div>
+          <div class="sb-address">${place.address}</div>
+          ${bodyHtml}
+        </div>
       </div>
-      <div class="sb-address">${place.address}</div>
-      ${bodyHtml}
     </div>`;
 }
 

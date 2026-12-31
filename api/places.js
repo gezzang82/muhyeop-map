@@ -9,6 +9,12 @@ const { decField } = require('./_crypto'); // founder_email 복호화(users.emai
 const VISIT_STATS_TTL = 120000;
 const _visitStatsCache = {}; // { 'day'|'week'|'month': { at, data } }
 
+// 매장 대표 썸네일(리스트/상세 카드용) — 활성 '마감임박' 캠페인 썸네일 우선, 없으면 '좋아요순' 후기 썸네일.
+//  둘 다 핫링크 URL(네이버 blogthumb 등, 클라가 referrerpolicy=no-referrer로 로드). 없으면 클라가 카테고리 타일로 폴백.
+//  ? 는 camp 쪽에 today 1개(활성=빈 마감일 OR 마감일>=오늘KST, 상시는 맨 뒤). idx_campaigns_place_id / idx_reviews_place_id로 매장당 소량 스캔.
+const CAMP_THUMB_SUB = "SELECT c.thumbnail FROM campaigns c WHERE c.place_id=p.id AND COALESCE(c.hidden,0)=0 AND c.thumbnail IS NOT NULL AND c.thumbnail<>'' AND (c.deadline='' OR c.deadline IS NULL OR c.deadline>=?) ORDER BY (c.deadline='' OR c.deadline IS NULL) ASC, c.deadline ASC LIMIT 1";
+const REVIEW_THUMB_SUB = "SELECT r.thumbnail FROM reviews r WHERE r.place_id=p.id AND COALESCE(r.hidden,0)=0 AND r.thumbnail IS NOT NULL AND r.thumbnail<>'' ORDER BY COALESCE(r.like_count,0) DESC, r.id DESC LIMIT 1";
+
 function toPlace(row) {
   return {
     id: row.id,
@@ -1341,12 +1347,14 @@ module.exports = async function handler(req, res) {
     if (q.id !== undefined) {
       const pid = Number(q.id);
       if (!pid) return res.status(400).json({ error: 'id 필요' });
+      const todayTh = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
       const row = (await db.execute({
-        sql: `SELECT p.*, fu.nickname AS founder_nickname_live FROM places p LEFT JOIN users fu ON fu.id = p.founder_user_id WHERE p.id=? AND COALESCE(p.hidden,0)=0`,
-        args: [pid],
+        sql: `SELECT p.*, fu.nickname AS founder_nickname_live, (${CAMP_THUMB_SUB}) AS camp_thumb, (${REVIEW_THUMB_SUB}) AS review_thumb FROM places p LEFT JOIN users fu ON fu.id = p.founder_user_id WHERE p.id=? AND COALESCE(p.hidden,0)=0`,
+        args: [todayTh, pid],
       })).rows[0];
       if (!row) return res.status(404).json({ error: '매장을 찾을 수 없어요.' });
       const p = toPlace(row); delete p.founderEmail;
+      { const _th = row.camp_thumb || row.review_thumb; if (_th) p.thumbnail = _th; }
       try {
         const rc = (await db.execute({ sql: 'SELECT COUNT(*) c FROM place_recommends WHERE place_id=?', args: [pid] })).rows[0];
         if (rc && Number(rc.c)) p.recCount = Number(rc.c);   // 추천 1명+ 매장만 — 상세 즉시 집계 표시(map=1과 동일 규칙)
@@ -1362,10 +1370,10 @@ module.exports = async function handler(req, res) {
       const activeSub = "EXISTS(SELECT 1 FROM campaigns c WHERE c.place_id=p.id AND COALESCE(c.hidden,0)=0 AND (c.deadline='' OR c.deadline IS NULL OR c.deadline>=?))";
       const reviewSub = "EXISTS(SELECT 1 FROM reviews r WHERE r.place_id=p.id AND COALESCE(r.hidden,0)=0)";
       const rows = (await db.execute({
-        sql: `SELECT p.*, (${reviewSub}) AS has_review, fu.nickname AS founder_nickname_live
+        sql: `SELECT p.*, (${reviewSub}) AS has_review, fu.nickname AS founder_nickname_live, (${CAMP_THUMB_SUB}) AS camp_thumb, (${REVIEW_THUMB_SUB}) AS review_thumb
               FROM places p LEFT JOIN users fu ON fu.id = p.founder_user_id
               WHERE COALESCE(p.hidden,0)=0 AND ((${activeSub}) OR (${reviewSub}))`,
-        args: [today],
+        args: [today, today],
       })).rows;
       // 추천수(place_recommends) — 1명 이상인 매장만 recCount 부착(0명은 생략 → payload 거의 안 늘고,
       //  상세 열 때 호출 없이 CTA/집계를 즉시·정확히 결정. 상세의 태그·아바타는 열 때 loadRecommend가 채움).
@@ -1374,20 +1382,20 @@ module.exports = async function handler(req, res) {
         const rr = (await db.execute("SELECT place_id, COUNT(*) c FROM place_recommends GROUP BY place_id")).rows;
         for (const row of rr) recMap[row.place_id] = Number(row.c);
       } catch (e) {}
-      return res.status(200).json(rows.map(r => { const p = toPlace(r); delete p.founderEmail; p.hasReview = !!Number(r.has_review); const rc = recMap[p.id]; if (rc) p.recCount = rc; return p; }));
+      return res.status(200).json(rows.map(r => { const p = toPlace(r); delete p.founderEmail; p.hasReview = !!Number(r.has_review); const rc = recMap[p.id]; if (rc) p.recCount = rc; const th = r.camp_thumb || r.review_thumb; if (th) p.thumbnail = th; return p; }));
     }
     // 매장 검색(서버, 전체 비숨김 대상) — 지도셋에 없는 죽은 매장도 찾아서 후기 등록 가능하게. ?q=이름
     if (q.q !== undefined) {
       const term = String(q.q || '').replace(/\s/g, '').slice(0, 60);
       if (!term) return res.status(200).json([]);
+      const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
       const rows = (await db.execute({
-        sql: "SELECT p.*, fu.nickname AS founder_nickname_live FROM places p LEFT JOIN users fu ON fu.id = p.founder_user_id WHERE COALESCE(p.hidden,0)=0 AND REPLACE(p.name,' ','') LIKE ? ORDER BY (REPLACE(p.name,' ','') LIKE ?) DESC, p.id DESC LIMIT 40",
-        args: ['%' + term + '%', term + '%'],
+        sql: `SELECT p.*, fu.nickname AS founder_nickname_live, (${CAMP_THUMB_SUB}) AS camp_thumb, (${REVIEW_THUMB_SUB}) AS review_thumb FROM places p LEFT JOIN users fu ON fu.id = p.founder_user_id WHERE COALESCE(p.hidden,0)=0 AND REPLACE(p.name,' ','') LIKE ? ORDER BY (REPLACE(p.name,' ','') LIKE ?) DESC, p.id DESC LIMIT 40`,
+        args: [today, '%' + term + '%', term + '%'],
       })).rows;
       // 검색결과 매장별 '활성 캠페인 수'를 함께 계산해 내려줌 → 클라 picker 뱃지/정렬이 캠페인 타일
       //  미로드(전국 흩어진 매장: 방탈출·보드게임 등)에도 "모집 N"을 정확히 표시(기존엔 전부 '모집 없음'으로 떴음).
       //  활성 = 숨김 아님 AND (마감일>=오늘KST OR (상시=빈 마감일 AND 등록 45일 이내)).
-      const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
       const activeMap = {};
       const ids = rows.map(r => r.id);
       if (ids.length) {
@@ -1403,7 +1411,7 @@ module.exports = async function handler(req, res) {
           for (const r of ac.rows) activeMap[r.place_id] = Number(r.n);
         } catch (e) {}
       }
-      return res.status(200).json(rows.map(r => { const p = toPlace(r); delete p.founderEmail; p.activeCount = activeMap[r.id] || 0; return p; }));
+      return res.status(200).json(rows.map(r => { const p = toPlace(r); delete p.founderEmail; p.activeCount = activeMap[r.id] || 0; const th = r.camp_thumb || r.review_thumb; if (th) p.thumbnail = th; return p; }));
     }
     // 공개 지도 조회(레거시/폴백): 숨김 매장 제외 + 이메일(PII) 제외하고 전량 반환. (어드민은 여전히 이걸 사용)
     // 엣지 캐싱: 매장은 거의 안 바뀜 → 60분 CDN 캐시 + 120분 SWR (Fast Origin Transfer 절감, 2026-09-17).
