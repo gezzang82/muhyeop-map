@@ -1896,37 +1896,50 @@ function createMobileDetailContent(place) {
       </div>` : '';
 
     const divider = i > 0 ? '<div class="detail-divider"></div>' : '';
+    // "{플랫폼} 상세보기" CTA 박스(bg#eee·r8) — 플랫폼 원형 로고(있으면)+텍스트. 링크 없으면 비클릭.
+    const slug = PLATFORM_SLUG[c.platform];
+    const platIc = slug ? `<img class="detail-apply-ic" src="image/pin_plat_${slug}.png" width="24" height="24" alt="">` : '';
+    const _link = campaignLink(c);
+    const applyHtml = _link
+      ? `<a class="detail-apply-box" href="${httpUrl(_link)}" target="_blank" onclick="trackCampaignClick(${c.id})">${platIc}<span class="detail-apply-text">${c.platform} 상세보기</span></a>`
+      : `<div class="detail-apply-box detail-apply-box--none">${platIc}<span class="detail-apply-text">${c.platform}</span></div>`;
+    const infoRows = (daysHtml || hoursHtml) ? `<div class="detail-info-rows">${daysHtml}${hoursHtml}</div>` : '';
 
     return `
       ${divider}
       <div class="detail-campaign">
         <div class="detail-campaign-header">
-          <div class="detail-campaign-tag-wrap">
-            <span class="detail-platform-tag" style="background:${color}29;color:${color}">${c.platform}</span>
-            ${chIconsHtml ? `<span class="detail-ch-icons">${chIconsHtml}</span>` : ''}
-          </div>
+          <div class="detail-ch-icons">${chIconsHtml}</div>
           ${rightBtnHtml}
         </div>
         <p class="detail-content">${c.content}</p>
-        <div class="detail-info-rows">${daysHtml}${hoursHtml}${reporterHtml}</div>
-        ${campaignLink(c) ? `<a class="apply-btn" href="${httpUrl(campaignLink(c))}" target="_blank" onclick="trackCampaignClick(${c.id})">상세보기</a>` : ''}
+        ${infoRows}
+        ${applyHtml}
       </div>`;
   }).join('');
 
   return `
     <div class="detail-fixed">
-      <div class="detail-place">
-        <div class="detail-name-row">
-          <div class="detail-name-text-group">
-            <span class="detail-name">${place.name}</span>
-            ${favStarHtml(place.id)}
+      <div class="detail-head">
+        ${placeThumbHtml(place, 'detail-thumb')}
+        <div class="detail-head-body">
+          <div class="detail-head-info">
+            <div class="detail-name-row">
+              <div class="detail-name-text-group">
+                <span class="detail-name">${place.name}</span>
+                ${favStarHtml(place.id)}
+              </div>
+            </div>
+            <div class="detail-address detail-name-link" onclick="openNaverMapByPlace(${place.id})">
+              <span>${place.address}</span>
+              <img src="image/ic_link_16.svg" width="16" height="16" class="detail-name-link-icon" alt="네이버지도에서 보기">
+            </div>
           </div>
-          <span class="detail-share-link" onclick="sharePlace(${place.id})">공유</span>
-          <span class="detail-report-link" onclick="openReportModalForPlace(${place.id})">신고하기</span>
-        </div>
-        <div class="detail-address detail-name-link" onclick="openNaverMapByPlace(${place.id})">
-          <span>${place.address}</span>
-          <img src="image/ic_link_16.svg" width="16" height="16" class="detail-name-link-icon" alt="네이버지도에서 보기">
+          <div class="detail-actions">
+            <span class="detail-action" onclick="sharePlace(${place.id})"><img src="image/ic_share_16.svg" width="16" height="16" alt="">공유</span>
+            <span class="detail-action-dot"></span>
+            <span class="detail-action" onclick="openReportModalForPlace(${place.id})"><img src="image/ic_siren_18.svg" width="18" height="18" alt="">신고하기</span>
+          </div>
         </div>
       </div>
       ${founderHtml ? `<div class="detail-meta-founder">${founderHtml}</div>` : ''}
