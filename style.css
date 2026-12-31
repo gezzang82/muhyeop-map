@@ -1747,7 +1747,7 @@ body.tab-active .appdl-banner { display: none !important; }
   pointer-events: none;
 }
 .pc-card-close {
-  flex-shrink: 0;
+  position: absolute; top: 16px; right: 16px; z-index: 3;
   width: 16px; height: 16px;
   border: none; background: none; padding: 0;
   cursor: pointer;
@@ -1758,6 +1758,7 @@ body.tab-active .appdl-banner { display: none !important; }
 
 /* ===== 인포윈도우 ===== */
 .info-window {
+  position: relative;
   background: white; border-radius: 16px;
   box-shadow: 0 4px 16px rgba(0,0,0,0.08);
   width: 320px;
@@ -1767,22 +1768,33 @@ body.tab-active .appdl-banner { display: none !important; }
 
 /* 매장 정보 */
 .iw-place { display: flex; flex-direction: column; padding: 20px 20px 0; }
-.iw-name-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+/* 상세 헤더: 썸네일 104px + 본문(매장명/주소/공유·신고) — Figma 2548:66916 */
+.iw-head { display: flex; align-items: flex-start; gap: 16px; padding: 20px 20px 0; }
+.iw-thumb { width: 104px; height: 104px; border-radius: 12px; overflow: hidden; flex-shrink: 0; background: #f5f5f5; }
+.iw-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.iw-head-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.iw-head-info { display: flex; flex-direction: column; gap: 2px; }
+.iw-actions { display: flex; align-items: center; gap: 8px; }
+.iw-action { display: flex; align-items: center; gap: 4px; font-size: 13px; color: #777; cursor: pointer; }
+.iw-action img { display: block; flex-shrink: 0; }
+.iw-action-dot { width: 2px; height: 2px; border-radius: 50%; background: #777; flex-shrink: 0; }
+/* padding-right: 우상단 X 닫기버튼과 ★가 겹치지 않도록 여유 */
+.iw-name-row { display: flex; align-items: center; gap: 8px; padding: 3px 18px 3px 0; }
 .iw-name-text-group { display: flex; flex: 1; min-width: 0; gap: 8px; align-items: center; }
 .iw-report-link { font-size: 13px; color: #777; text-decoration: underline; cursor: pointer; flex-shrink: 0; }
 .iw-share-link { font-size: 13px; color: #777; text-decoration: underline; cursor: pointer; flex-shrink: 0; }
-.iw-name-link { cursor: pointer; gap: 6px; }
-.iw-name-link-icon { flex-shrink: 0; display: block; }
+.iw-name-link { cursor: pointer; }
+.iw-name-link-icon { display: inline; vertical-align: -2px; margin-left: 4px; }
 .iw-name {
   font-size: 16px; font-weight: 500; color: #000;
-  flex-shrink: 1; min-width: 0;
+  flex: 1 1 auto; min-width: 0;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
   overflow: hidden; text-overflow: ellipsis;
   white-space: normal; word-break: break-all;
 }
 .iw-channels { display: flex; gap: 4px; align-items: center; flex-shrink: 0; }
 .iw-channels img { border-radius: 4px; display: block; }
-.iw-address { font-size: 14px; color: #777; padding: 5px 0; }
+.iw-address { display: block; font-size: 14px; color: #777; line-height: 1.45; padding: 0; }
 
 /* 매장상세 즐겨찾기 ★ 토글 (이름 옆, 모바일 시트·PC 카드 공통) */
 .fav-star { flex-shrink: 0; width: 24px; height: 24px; padding: 0; margin: 0; border: 0; background: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; -webkit-tap-highlight-color: transparent; }
@@ -1823,16 +1835,20 @@ body.fav-mode #pcAppDownload { display: none !important; }
 /* 즐겨찾기 빈/로그인 안내(empty-state)의 로그인 버튼 — PC 사이드바에서도 사용 */
 .fav-login-btn { margin-top: 12px; height: 44px; padding: 0 28px; border: 0; border-radius: 22px; background: #e82a2d; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; font-family: inherit; }
 /* 주소줄에 네이버지도 링크 아이콘 인라인 → flex 정렬(이름 옆자리는 이제 ★ 전용) */
-.iw-address, .detail-address { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+/* 주소+링크아이콘은 인라인 흐름(아이콘이 주소 텍스트 '끝'에 붙음) — flex 제거 */
+.iw-address, .detail-address { cursor: pointer; }
 .iw-address > span, .detail-address > span { min-width: 0; }
 
 /* 최초제보자 */
 .iw-meta-founder { padding: 0 20px 0; display: flex; flex-direction: column; gap: 12px; }
-.iw-founder { display: flex; align-items: center; gap: 8px; height: 26px; }
+/* 첫 후기 pill(Figma 2550:67786) */
+.iw-founder { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 16px; background: #fff; border: 1px solid #eee; border-radius: 8px; box-shadow: 0 2px 2px rgba(0,0,0,0.04); text-decoration: none; }
+.iw-founder-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
 .iw-founder-label { font-size: 14px; color: #777; flex-shrink: 0; }
-.iw-founder-right { display: flex; align-items: center; gap: 2px; }
-.iw-founder-name-group { display: flex; align-items: center; gap: 8px; }
-.iw-founder-name { font-size: 15px; font-weight: 700; color: #006cff; text-decoration: none; }
+.iw-founder-icon-img { flex-shrink: 0; display: block; }
+.iw-founder-name-group { flex: 1; min-width: 0; display: flex; align-items: center; gap: 3px; }
+.iw-founder-name { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; color: #006cff; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.iw-founder-visit { flex-shrink: 0; display: flex; align-items: center; gap: 6px; font-size: 13px; color: #000; }
 .iw-founder-chevron { display: block; flex-shrink: 0; }
 
 /* 구분선 */
@@ -1846,17 +1862,21 @@ body.fav-mode #pcAppDownload { display: none !important; }
   max-height: 360px; overflow-y: auto;
 }
 .iw-campaign { display: flex; flex-direction: column; gap: 8px; }
-.iw-campaign-header { display: flex; align-items: center; justify-content: space-between; height: 27px; }
-.iw-platform-channels { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.iw-ch-icons { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.iw-campaign-header { display: flex; align-items: center; gap: 8px; }
+.iw-ch-icons { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }
 .iw-ch-icons img { display: block; border-radius: 4px; }
-.iw-platform-tag { font-size: 13px; font-weight: 700; height: 24px; padding: 0 6px; border-radius: 4px; display: inline-flex; align-items: center; flex-shrink: 0; }
 .iw-content { font-size: 15px; color: #000; line-height: normal; }
+/* "{플랫폼} 상세보기" CTA 박스(bg#eee·r8) */
+.iw-apply-box { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; box-sizing: border-box; padding: 12px; border-radius: 8px; background: #eee; text-decoration: none; cursor: pointer; }
+.iw-apply-box:hover { background: #e7e7e7; }
+.iw-apply-box--none { cursor: default; }
+.iw-apply-ic { display: block; flex-shrink: 0; }
+.iw-apply-text { font-size: 14px; font-weight: 600; color: #333; }
 .iw-info-rows { display: flex; flex-direction: column; }
-.iw-report-btn { font-size: 13px; color: #999; text-decoration: underline; cursor: pointer; flex-shrink: 0; }
-.iw-dday { font-size: 15px; height: 26px; padding: 0 10px; border-radius: 13px; display: flex; align-items: center; background: #eee; color: #777; flex-shrink: 0; }
+/* D-day 뱃지 — 12px·w40·r8 (Figma) */
+.iw-dday { font-size: 12px; font-weight: 500; min-width: 40px; height: 22px; padding: 0 4px; border-radius: 8px; display: flex; align-items: center; justify-content: center; background: #eee; color: #777; flex-shrink: 0; }
 .iw-dday.urgent { background: #e82a2d; color: white; }
-.iw-info-row { display: flex; align-items: flex-start; gap: 8px; min-height: 26px; }
+.iw-info-row { display: flex; align-items: center; gap: 8px; min-height: 26px; }
 .iw-info-label-group { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 .iw-info-label { font-size: 14px; color: #777; flex-shrink: 0; }
 .iw-info-value { font-size: 15px; color: #000; }

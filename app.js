@@ -1711,18 +1711,21 @@ function createInfoContent(place) {
   const active = getActiveCampaigns(place.id);
   const ALL_DAYS = ['월','화','수','목','금','토','일'];
 
-  const founderHtml = (place.founderNickname && place.founderKind === 'review') ? `
-    <div class="iw-founder">
-      <span class="iw-founder-label">${place.founderKind === 'review' ? '첫 후기' : '최초제보자'}</span>
-      <div class="iw-founder-right">
-        <img src="image/ic_workspace_premium_24.svg" width="20" height="20" alt="">
+  // 첫 후기 pill(Figma 2550:67786): 흰박스+테두리, [첫 후기 라벨 · 뱃지 · 작성자(파랑)] + [방문하기 ›]
+  const founderInner = `
+      <div class="iw-founder-main">
+        <span class="iw-founder-label">첫 후기</span>
         <div class="iw-founder-name-group">
-          ${place.founderUrl
-            ? `<a class="iw-founder-name" href="${httpUrl(place.founderUrl)}" target="_blank">${place.founderNickname}</a><img src="image/ic_chevron_right_blue.svg" class="iw-founder-chevron" alt="">`
-            : `<span class="iw-founder-name">${place.founderNickname}</span>`}
+          <img src="image/ic_workspace_premium_24.svg" width="24" height="24" alt="" class="iw-founder-icon-img">
+          <span class="iw-founder-name">${place.founderNickname}</span>
         </div>
       </div>
-    </div>` : '';
+      ${place.founderUrl ? `<div class="iw-founder-visit"><span>방문하기</span><svg class="iw-founder-chevron" width="5" height="9" viewBox="0 0 5 9" fill="none"><path d="M0.6 0.8L4 4.5L0.6 8.2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>` : ''}`;
+  const founderHtml = (place.founderNickname && place.founderKind === 'review')
+    ? (place.founderUrl
+        ? `<a class="iw-founder" href="${httpUrl(place.founderUrl)}" target="_blank">${founderInner}</a>`
+        : `<div class="iw-founder">${founderInner}</div>`)
+    : '';
 
   const campaignsHtml = active.length > 0
     ? active.map((c, i) => {
@@ -1739,7 +1742,7 @@ function createInfoContent(place) {
         if (c.operatingDays && c.operatingDays.length > 0) {
           const daysFormatted = ALL_DAYS.map(d => {
             const isActive = c.operatingDays.includes(d);
-            return `<span style="color:${isActive ? '#000' : '#ccc'}">${d}</span>`;
+            return `<span style="color:${isActive ? '#000' : '#aaa'}">${d}</span>`;
           }).join(' ');
           const holidayBadge = c.excludeHoliday ? ` <span style="color:#000">/ 공휴일 불가</span>` : '';
           daysHtml = `
@@ -1774,43 +1777,56 @@ function createInfoContent(place) {
           </div>` : '';
 
         const divider = i > 0 ? '<div class="iw-divider"></div>' : '';
+        // "{플랫폼} 상세보기" CTA 박스(bg#eee·r8) — 플랫폼 원형 로고(있으면)+텍스트
+        const slug = PLATFORM_SLUG[c.platform];
+        const platIc = slug ? `<img class="iw-apply-ic" src="image/pin_plat_${slug}.png" width="24" height="24" alt="">` : '';
+        const _link = campaignLink(c);
+        const applyHtml = _link
+          ? `<a class="iw-apply-box" href="${httpUrl(_link)}" target="_blank" onclick="trackCampaignClick(${c.id})">${platIc}<span class="iw-apply-text">${c.platform} 상세보기</span></a>`
+          : `<div class="iw-apply-box iw-apply-box--none">${platIc}<span class="iw-apply-text">${c.platform}</span></div>`;
+        const infoRows = (daysHtml || hoursHtml) ? `<div class="iw-info-rows">${daysHtml}${hoursHtml}</div>` : '';
 
         return `
           ${divider}
           <div class="iw-campaign">
             <div class="iw-campaign-header">
-              <div class="iw-platform-channels" style="flex:1;min-width:0;">
-                <span class="iw-platform-tag" style="background:${color}29;color:${color}">${c.platform}</span>
-                ${chIconsHtml ? `<span class="iw-ch-icons">${chIconsHtml}</span>` : ''}
-              </div>
+              <div class="iw-ch-icons">${chIconsHtml}</div>
               ${rightBtnHtml}
             </div>
             <p class="iw-content">${c.content}</p>
-            <div class="iw-info-rows">${daysHtml}${hoursHtml}${reporterHtml}</div>
-            ${campaignLink(c) ? `<a class="apply-btn" href="${httpUrl(campaignLink(c))}" target="_blank" onclick="trackCampaignClick(${c.id})">상세보기</a>` : ''}
+            ${infoRows}
+            ${applyHtml}
           </div>`;
       }).join('')
     : '';
 
   return `
     <div class="info-window">
-      <div class="iw-place">
-        <div class="iw-name-row">
-          <div class="iw-name-text-group">
-            <span class="iw-name">${place.name}</span>
-            ${favStarHtml(place.id)}
+      <button class="pc-card-close" onclick="closePcCard()">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M3 3L13 13M13 3L3 13" stroke="#1a1a1a" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <div class="iw-head">
+        ${placeThumbHtml(place, 'iw-thumb')}
+        <div class="iw-head-body">
+          <div class="iw-head-info">
+            <div class="iw-name-row">
+              <div class="iw-name-text-group">
+                <span class="iw-name">${place.name}</span>
+                ${favStarHtml(place.id)}
+              </div>
+            </div>
+            <div class="iw-address iw-name-link" onclick="openNaverMapByPlace(${place.id})" title="네이버지도에서 보기">
+              <span>${place.address}</span>
+              <img src="image/ic_link_16.svg" width="16" height="16" class="iw-name-link-icon" alt="네이버지도에서 보기">
+            </div>
           </div>
-          <span class="iw-share-link" onclick="sharePlace(${place.id})">공유</span>
-          <span class="iw-report-link" onclick="openReportModalForPlace(${place.id})">신고하기</span>
-          <button class="pc-card-close" onclick="closePcCard()">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M3 3L13 13M13 3L3 13" stroke="#1a1a1a" stroke-width="1.5" stroke-linecap="round"/>
-            </svg>
-          </button>
-        </div>
-        <div class="iw-address iw-name-link" onclick="openNaverMapByPlace(${place.id})" title="네이버지도에서 보기">
-          <span>${place.address}</span>
-          <img src="image/ic_link_16.svg" width="16" height="16" class="iw-name-link-icon" alt="네이버지도에서 보기">
+          <div class="iw-actions">
+            <span class="iw-action" onclick="sharePlace(${place.id})"><img src="image/ic_share_16.svg" width="16" height="16" alt="">공유</span>
+            <span class="iw-action-dot"></span>
+            <span class="iw-action" onclick="openReportModalForPlace(${place.id})"><img src="image/ic_siren_18.svg" width="18" height="18" alt="">신고하기</span>
+          </div>
         </div>
       </div>
       ${founderHtml ? `<div class="iw-meta-founder">${founderHtml}</div>` : ''}
