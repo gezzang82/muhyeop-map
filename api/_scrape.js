@@ -944,20 +944,14 @@ function rbCleanAddr(a) {
     .replace(/전남광주통합특별시/g, '광주광역시')
     .replace(/\s+/g, ' ').trim();
 }
-// 매장명: "[지역/구] 매장명 (포장)…" → 앞 [지역] 제거 + 뒤 서비스/유형 괄호 제거 → 매장명만
-function rbStoreName(html) {
-  const t = html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
-  const m = t.match(/\[[^\]]+\]\s*([^\[]+?)\s*리뷰어\s*모집인원/);
-  if (!m) return '';
-  let name = m[1].trim();
-  for (let k = 0; k < 3; k++) name = name.replace(/\s*[([][^)\]]*[)\]]\s*$/, '').trim(); // 뒤쪽 (…)·[…] 반복 제거
-  return name;
-}
-// 제공내역: "제공내역 … 유의사항" 사이, "+ 링블포인트 N점" 제거
-function rbContent(txt) {
-  const m = txt.match(/제공내역\s*([\s\S]*?)\s*유의사항/);
-  if (!m) return '';
-  return m[1].replace(/\s*\+?\s*링블포인트\s*[\d,]+\s*점?/g, ' ').replace(/\s*\+\s*$/, '').replace(/\s+/g, ' ').trim();
+// 신 구조(Next.js, 2027-01 리뉴얼): 매장명=og:title의 "[지역/시군구]" 접두 뒤, 제공/주소/채널/시간은
+//  rbScrapeDetail에서 본문 라벨로 추출. MM.DD → YYYY-MM-DD 연도 추론(오늘 KST 기준 300일+ 미래=작년·60일+ 과거=내년, 12→1월 경계).
+function rbYmd(mm, dd) {
+  const now = new Date(); const kst = new Date(now.getTime() + (now.getTimezoneOffset() + 540) * 60000);
+  let y = kst.getFullYear();
+  const d = new Date(`${y}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}T00:00:00+09:00`);
+  if ((d - kst) / 86400000 > 300) y -= 1; else if ((kst - d) / 86400000 > 60) y += 1;
+  return `${y}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
 }
 // 방문가능시간: 요일은 라벨로 파싱, 시간은 라벨만 떼고 값 그대로 저장(자유텍스트 보존).
 // 개선된 방문가능시간 파서 v2
@@ -1109,59 +1103,55 @@ function rbHoursDays(txt) {
   const days = ALL_DAYS.filter((d) => base.has(d) && !closed.has(d));
   return { days: days.join(','), hours: hours.trim(), excludeHoliday };
 }
-// 주소형 판정: 시/도 또는 "…시/군/구 …로/길/동/리" 포함. 안내문 조각("…) 를 반드시 첨부") 배제용.
-const RB_ADDR_OK = /[가-힣]{2,}(?:특별시|광역시|특별자치[시도]|[시도])|[가-힣]+(?:시|군|구)\s*[가-힣0-9]+(?:읍|면|동|리|로|길|가)/;
+// 매장 주소(신 구조): 상세 본문 "위치 {주소} 지도 보기". 푸터 회사주소(라벨 '주소 :')와 구분됨.
 function rbAddress(txt) {
-  // ⚠️ 가이드문 "리뷰 하단에 지도(매장위치) 를 반드시 첨부해주세요"의 '매장위치'를 주소 라벨로 오인하던 버그 →
-  //   '(매장)위치' 라벨 후보를 전부 훑어 **주소형(RB_ADDR_OK)인 첫 매치만** 채택(안내문 조각 배제). 실주소는 "위치 : 서울…" 형태.
-  const re = /(?:매장\s*위치|위치)\s*[:：]?\s*([\s\S]*?)(?=\s*★|\s*예약\s*문의|\s*당첨일|\s*※|\s*알림톡|\s*[-–]\s*예약|$)/g;
-  let m;
-  while ((m = re.exec(txt))) {
-    const cand = rbCleanAddr(m[1]).replace(/[\s\-–.]+$/, '').trim(); // 꼬리 대시/마침표 정리
-    if (RB_ADDR_OK.test(cand)) return cand;
-  }
-  return '';
+  const a = (txt.match(/위치\s+([가-힣0-9][^]*?)\s*지도\s*보기/) || [])[1] || '';
+  return rbCleanAddr(a).replace(/[\s\-–.]+$/, '').trim();
 }
 function rbDeadline(txt) {
-  const m = txt.match(/모집\s*기간[\s\S]*?~\s*(\d{2})년\s*(\d{2})월\s*(\d{2})일/);
+  // 신 구조: "모집 기간 12.15(화) ~ 1.3(일)" → 종료일(연도 추론). 구 구조 "~ YY년 MM월 DD일" 폴백.
+  let m = txt.match(/모집\s*기간[\s\S]{0,40}?~\s*(\d{1,2})\.(\d{1,2})\b/);
+  if (m) return rbYmd(Number(m[1]), Number(m[2]));
+  m = txt.match(/모집\s*기간[\s\S]*?~\s*(\d{2})년\s*(\d{2})월\s*(\d{2})일/);
   return m ? `20${m[1]}-${m[2]}-${m[3]}` : '';
 }
-// 채널: 상세의 "{채널} N일 남음 신청 N / 모집 N" 패턴에서. 목록 카드는 아이콘이라 텍스트 없음(기본 블로그로 오검출).
+// 채널(신 구조): 제목 앞 "{채널} 방문 {카테고리} {N}차 [지역/시군구]매장명" 뱃지열에서.
 function rbChannel(txt) {
-  const m = txt.match(/(블로그|인스타그램|인스타|릴스|유튜브|기자단)\s*(?:\d+\s*일\s*남음|오늘\s*마감|마감임박|마감)\s*신청/);
+  const m = txt.match(/(블로그|릴스|인스타그램|인스타|클립|유튜브|쇼츠|기자단)\s*방문\s*[가-힣]+\s*\d+\s*차\s*\[/);
   let ch = m ? m[1] : '';
   if (ch === '인스타') ch = '인스타그램';
   return ch;
 }
-async function rbScrapeDetail(number) {
-  const html = await (await fetch(`${RB_BASE}/detail.php?number=${number}&category=${RB_VISIT_CAT}`, { headers: { 'User-Agent': UA } })).text();
-  const txt = html.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
-  const hd = rbHoursDays(txt);
-  // 대표 썸네일: 상세 og:image(legacy-img/mallimg 캠페인 사진). 로고/기본이미지 제외. 쿠키 없이 핫링크 됨.
-  let thumbnail = (html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) || [])[1] || '';
+async function rbScrapeDetail(id) {
+  const html = await (await fetch(`${RB_BASE}/campaign/${id}`, { headers: { 'User-Agent': UA } })).text();
+  const og = (s) => (html.match(new RegExp(`property=["']og:${s}["'][^>]*content=["']([^"']+)`, 'i')) || html.match(new RegExp(`content=["']([^"']+)["'][^>]*property=["']og:${s}["']`, 'i')) || [])[1] || '';
+  // 방문형 판정: og:title "[지역/시군구]매장명" 접두 필수(배송형 제품은 접두 없음 → 스킵).
+  const title = og('title').replace(/&amp;/g, '&').trim();
+  const regionM = title.match(/^\[([^/\]]+)\/([^\]]+)\]\s*(.+)$/);
+  const name = regionM ? regionM[3].trim() : '';
+  const txt = html.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  // 제공(내용): "캠페인 정보 제공 {내용} (링블포인트|위치|업체유의)"
+  let content = (txt.match(/캠페인\s*정보\s*제공\s+([^]*?)\s*(?:링블포인트|위치\s|업체\s*유의|유의사항)/) || txt.match(/제공\s+([^]*?)\s*(?:링블포인트|위치\s|업체\s*유의|유의사항)/) || [])[1] || '';
+  content = content.replace(/\s+/g, ' ').trim();
+  // 방문 시간 → rbHoursDays 재사용(서울오빠 공용 파서). 라벨만 '방문가능시간'으로 합성해 넘김.
+  const seg = (txt.match(/방문\s*시간\s*([^]*?)\s*(?:예약\s*선정|캠페인\s*정보|제공|업체\s*유의|유의사항|당첨|$)/) || [])[1] || '';
+  const hd = rbHoursDays(seg ? `방문가능시간 ${seg}` : '');
+  // 대표 썸네일: og:image(legacy-img/mallimg 또는 supabase webp 캠페인 사진). 로고 제외. 쿠키 없이 핫링크.
+  let thumbnail = og('image');
   if (/logo|default|no-?image|common\//i.test(thumbnail)) thumbnail = '';
   return {
-    name: rbStoreName(html), content: rbContent(txt), address: rbAddress(txt), channel: rbChannel(txt),
+    name, content, address: rbAddress(txt), channel: rbChannel(txt),
     days: hd.days, hours: hd.hours, excludeHoliday: hd.excludeHoliday, deadline: rbDeadline(txt),
-    thumbnail,
-    placeUrl: (html.match(/https?:\/\/naver\.me\/[A-Za-z0-9]+/) || [])[0] || '',
+    thumbnail, visitType: regionM ? '방문형' : '배송형',
+    placeUrl: (html.match(/https?:\/\/naver\.me\/[A-Za-z0-9]+/) || html.match(/m\.place\.naver\.com\/place\/\d+/) || [])[0] || '',
   };
 }
-// 목록 카드: number + 채널(블로그/인스타/릴스/인스타+릴스). 카드 앞머리 텍스트에 채널명이 노출됨.
+// 목록(신 구조): 캠페인 링크 /campaign/{id}만 수집(채널·매장정보는 상세에서). id는 신규 9000xxx·레거시 혼재라 문자열 유지.
 function rbParseList(html) {
-  const out = [];
-  const idxs = [...html.matchAll(/detail\.php\?number=(\d+)/g)];
-  const seen = new Set();
-  for (let k = 0; k < idxs.length; k++) {
-    const n = idxs[k][1]; if (seen.has(n)) continue; seen.add(n);
-    const seg = html.slice(idxs[k].index, idxs[k].index + 120).replace(/<[^>]+>/g, ' ');
-    const ch = (seg.match(/인스타\s*\+\s*릴스|블로그|인스타|릴스|유튜브|기자단/) || [])[0] || '블로그';
-    out.push({ number: Number(n), channel: ch.replace(/\s+/g, '') });
-  }
-  return out;
+  return [...new Set([...html.matchAll(/\/campaign\/(\d+)/g)].map((m) => m[1]))];
 }
-async function rbFetchList(start) {
-  const res = await fetch(`${RB_BASE}/category.php?category=${RB_VISIT_CAT}&start=${start}`, { headers: { 'User-Agent': UA } });
+async function rbFetchList(page) {
+  const res = await fetch(`${RB_BASE}/category/${RB_VISIT_CAT}?page=${page}`, { headers: { 'User-Agent': UA } });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return rbParseList(await res.text());
 }
@@ -1171,19 +1161,21 @@ async function runRingble({ db, limit = 300, deadlineTs = 0, dedupe: _dedupe = n
   const dedupe = _dedupe || await loadDedupe(db);
   let staged = 0, excluded = 0, dupActive = 0, failed = 0, processed = 0, timedOut = false;
   const seen = new Set();
-  for (let start = 1; start <= 20; start++) {
-    let cards = [];
-    try { cards = await rbFetchList(start); } catch (e) { break; }
-    if (!cards.length) break;
-    for (const c of cards) {
+  for (let page = 1; page <= 15; page++) {
+    let ids = [];
+    try { ids = await rbFetchList(page); } catch (e) { break; }
+    if (!ids.length) break;
+    const fresh = ids.filter((id) => !seen.has(id));
+    if (fresh.length === 0) break; // 전 페이지 공통 추천블록만 반복 = 마지막 페이지
+    for (const id of fresh) {
       if (deadlineTs && Date.now() > deadlineTs) { timedOut = true; break; }
-      if (seen.has(c.number)) continue; seen.add(c.number);
+      seen.add(id);
       if (processed >= limit) { timedOut = true; break; }
       processed++;
       try {
-        const d = await rbScrapeDetail(c.number);
-        if (!d.name) { excluded++; continue; }
-        const channel = d.channel || c.channel; // 상세 채널 우선(목록 아이콘 부정확)
+        const d = await rbScrapeDetail(id);
+        if (!d.name || d.visitType !== '방문형' || !d.address) { excluded++; continue; } // 배송형(제품)·추천블록·주소없음 스킵
+        const channel = d.channel || '블로그';
         const category = categoryByKeyword(d.content + ' ' + d.name, d.name) || '음식점';
         const cls = classify({ name: d.name, channel, address: d.address }, dedupe, today);
         if (cls.status === 'dup_active') { dupActive++; continue; }
@@ -1191,7 +1183,7 @@ async function runRingble({ db, limit = 300, deadlineTs = 0, dedupe: _dedupe = n
           sql: `INSERT OR IGNORE INTO scraped_items
             (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, thumbnail, status)
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'',?,?,?,'pending')`,
-          args: [platform, c.number, `${RB_BASE}/detail.php?number=${c.number}`, d.name, d.address || '', category, channel, d.content, d.deadline || '', d.hours || '', d.days || '', d.excludeHoliday || 0, cls.status, cls.matchedPlaceId, d.thumbnail || ''],
+          args: [platform, id, `${RB_BASE}/campaign/${id}`, d.name, d.address || '', category, channel, d.content, d.deadline || '', d.hours || '', d.days || '', d.excludeHoliday || 0, cls.status, cls.matchedPlaceId, d.thumbnail || ''],
         });
         if (ins.rowsAffected > 0) staged++;
       } catch (e) { failed++; }
