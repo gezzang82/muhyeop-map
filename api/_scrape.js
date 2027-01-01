@@ -1137,9 +1137,13 @@ async function rbScrapeDetail(number) {
   const html = await (await fetch(`${RB_BASE}/detail.php?number=${number}&category=${RB_VISIT_CAT}`, { headers: { 'User-Agent': UA } })).text();
   const txt = html.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
   const hd = rbHoursDays(txt);
+  // 대표 썸네일: 상세 og:image(legacy-img/mallimg 캠페인 사진). 로고/기본이미지 제외. 쿠키 없이 핫링크 됨.
+  let thumbnail = (html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) || [])[1] || '';
+  if (/logo|default|no-?image|common\//i.test(thumbnail)) thumbnail = '';
   return {
     name: rbStoreName(html), content: rbContent(txt), address: rbAddress(txt), channel: rbChannel(txt),
     days: hd.days, hours: hd.hours, excludeHoliday: hd.excludeHoliday, deadline: rbDeadline(txt),
+    thumbnail,
     placeUrl: (html.match(/https?:\/\/naver\.me\/[A-Za-z0-9]+/) || [])[0] || '',
   };
 }
@@ -1185,9 +1189,9 @@ async function runRingble({ db, limit = 300, deadlineTs = 0, dedupe: _dedupe = n
         if (cls.status === 'dup_active') { dupActive++; continue; }
         const ins = await db.execute({
           sql: `INSERT OR IGNORE INTO scraped_items
-            (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, status)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'',?,?,'pending')`,
-          args: [platform, c.number, `${RB_BASE}/detail.php?number=${c.number}`, d.name, d.address || '', category, channel, d.content, d.deadline || '', d.hours || '', d.days || '', d.excludeHoliday || 0, cls.status, cls.matchedPlaceId],
+            (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, thumbnail, status)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'',?,?,?,'pending')`,
+          args: [platform, c.number, `${RB_BASE}/detail.php?number=${c.number}`, d.name, d.address || '', category, channel, d.content, d.deadline || '', d.hours || '', d.days || '', d.excludeHoliday || 0, cls.status, cls.matchedPlaceId, d.thumbnail || ''],
         });
         if (ins.rowsAffected > 0) staged++;
       } catch (e) { failed++; }
@@ -2003,10 +2007,11 @@ function rrParseDetail(html) {
   if (!content) content = dd('체험권 정보');
   const chanRaw = dd('홍보채널');
   const channel = [...new Set(String(chanRaw).split(/[\s,/]+/).map((s) => RR_CH[s]).filter(Boolean))].join(',');
-  // 대표 썸네일: 상세 og:image(캠페인 사진). 사이트 공통 og(upload/siteset/og_image.jpg)·로고는 제외.
-  // ⚠️ 라미라미는 로그인 전용이라 비인증 live 검증 불가 — og:image 표준 가정(캠페인별 이미지 없으면 빈값 폴백).
-  let thumbnail = (html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) || html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i) || [])[1] || '';
-  if (/siteset|og_image|\/logo/i.test(thumbnail)) thumbnail = '';
+  // 대표 썸네일: 로그인 상세 본문 exp-swiper 첫 슬라이드 background-image(/upload/exp/{YYYYMM}/{uid}_1_*.png).
+  //  og:image는 사이트 공통 로고(upload/siteset/og_image.jpg)뿐이라 미사용. 1/N 슬라이드 첫 장이 대표 이미지(쿠키 없이 핫링크 됨).
+  let thumbnail = (html.match(/exp-swiper[\s\S]*?background-image:\s*url\(\s*['"]?([^'")]+?)['"]?\s*\)/i) || [])[1] || '';
+  if (thumbnail && !/^https?:\/\//i.test(thumbnail)) thumbnail = RR_BASE + (thumbnail.startsWith('/') ? '' : '/') + thumbnail;
+  if (/siteset|og_image|\/logo|dummy|@temp/i.test(thumbnail)) thumbnail = '';
   return { name, address, deadline, content, visitType, channel, thumbnail };
 }
 
