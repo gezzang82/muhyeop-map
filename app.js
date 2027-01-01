@@ -10303,6 +10303,8 @@ function applyPushNav(nav) {
   }
   // 후기 독려 이벤트 푸시 → 커뮤니티 후기 피드로(배너 내부링크와 동일 스킴).
   if (nav.url === 'app:community-reviews') { gotoCommunityReviews(); return; }
+  // 새해 등 이벤트 푸시 → 커뮤니티 수다방으로(배너 내부링크 app:community-seoichu와 동일 스킴).
+  if (nav.url === 'app:community-seoichu') { gotoCommunitySeoichu(); return; }
   // 푸시로 특정 매장/위치로 이동할 땐, 콜드스타트의 '현재 위치로 이동'(tryInitialLocation)이
   //  늦게 resolve돼 지도를 내 위치로 되돌리는 걸 막는다(시트=여의도인데 지도=내위치 미스매치 방지).
   _suppressInitialLocation = true;
