@@ -2132,7 +2132,12 @@ function mbListItems(html) {
     if (/sns_icon\s+insta/.test(area)) ch.push('인스타그램');
     if (/class="clip"/.test(area)) ch.push('클립');
     if (/class="reels"/.test(area)) ch.push('릴스');
-    out.push({ id: m[1], channel: [...new Set(ch)].join(',') });
+    // 목록 대표 썸네일: 아이템 블록 첫 <img>(div.thumb). http→https 강제(앱이 https라 mixed-content 방지), no-image 폴백 제외.
+    //  ⚠️ non-greedy([^>]*?) 필수 — greedy면 같은 img의 onError="this.src='...no-image.jpg'"를 잡아버림.
+    let thumb = (m[2].match(/<img\b[^>]*?\ssrc=["']([^"']+)["']/i) || [])[1] || '';
+    if (/no-image/i.test(thumb)) thumb = '';
+    if (thumb) thumb = thumb.trim().replace(/^http:\/\//i, 'https://');
+    out.push({ id: m[1], channel: [...new Set(ch)].join(','), thumb });
   }
   return out;
 }
@@ -2250,7 +2255,7 @@ async function runMrblog({ db, limit = 400, deadlineTs = 0, dedupe: _dedupe = nu
           sql: `INSERT OR IGNORE INTO scraped_items
             (platform, source_id, source_url, name, address, category, channel, content, deadline, hours, days, exclude_holiday, flags, dedupe_status, matched_place_id, thumbnail, status)
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
-          args: [platform, it.id, url, d.name, d.address, category, channel, d.content || '', d.deadline || '', d.hours || '', d.days || '', d.excludeHoliday ? 1 : 0, flags.join(' '), cls.status, cls.matchedPlaceId, d.thumbnail || ''],
+          args: [platform, it.id, url, d.name, d.address, category, channel, d.content || '', d.deadline || '', d.hours || '', d.days || '', d.excludeHoliday ? 1 : 0, flags.join(' '), cls.status, cls.matchedPlaceId, it.thumb || d.thumbnail || ''],
         });
         if (ins.rowsAffected > 0) staged++;
       } catch (e) { failed++; }
