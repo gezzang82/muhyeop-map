@@ -49,6 +49,7 @@ const envPath = path.join(__dirname, '..', '.env.local');
 const { runScrape, loadDedupe, SEOUL_AREA2, AREA2_BY_REGION } = require('../api/_scrape');
 const { runAutopilot } = require('../api/_autopilot');
 const { refreshStatsCache } = require('../api/_stats');
+const { runStoragePurge } = require('./purge-storage');
 const { notifyDailyDigest, notifyReengage, serviceAccount } = require('../api/_push');
 // 인스타 발행은 서버(Vercel Cron, /api/campaigns?action=igcron)가 전담 — 크롤러는 수집만.
 
@@ -271,10 +272,11 @@ async function pass() {
   return { collected, more, remaining };
 }
 
-// 월 1회 만료 캠페인 자동 정리(2026-12-01). 크롤러가 매일 쌓아 60일 지나면 또 만료되므로 수동 purge를 자동화.
+// 월 1회 자동 정리(2026-12-01, 스토리지 정리 2027-01 추가). 크롤러가 매일 쌓아 Turso 파일크기(=스토리지 과금)가 계속 커지므로 자동화.
 //  scrape_state 'campaign_purge' last_max_id=YYYYMM로 '이번 달 이미 함' 가드(기기 꺼져 있어도 다음 달 1회).
-//  삭제: 마감 N일+ 지난 날짜형 OR 상시(빈값) 등록 N일+ 지난 것. 활성·상시유효 불변. campaign_events도 함께.
-//  보존 PURGE_RETAIN_DAYS(기본 60·최소 14). 안전가드: 삭제대상이 활성×5 넘으면 중단(기준 오류 방어).
+//  ⓐ 스토리지 정리(runStoragePurge): ig_assets 발행후 죽은 이미지 삭제 + scrape_runs 로그 14일+ 삭제 + scraped_items registered/rejected 텍스트 슬림(행·source_id 보존=dedup 안전) + incremental vacuum(회수).
+//  ⓑ 만료 캠페인: 마감 N일+ 지난 날짜형 OR 상시(빈값) 등록 N일+ 지난 것. 활성·상시유효 불변. campaign_events도 함께.
+//  보존 PURGE_RETAIN_DAYS(기본 30·최소 14). 60일은 만료분이 계속 쌓여 테이블이 불어나 30일로 낮춤(만료분은 이용자에게 비노출). 안전가드: 삭제대상이 활성×5 넘으면 중단.
 async function maybeMonthlyPurge(db) {
   const now = new Date(Date.now() + 9 * 3600000); // KST
   const ym = now.getUTCFullYear() * 100 + (now.getUTCMonth() + 1); // YYYYMM
@@ -282,7 +284,13 @@ async function maybeMonthlyPurge(db) {
     const cur = (await db.execute(`SELECT last_max_id FROM scrape_state WHERE platform='campaign_purge'`)).rows[0];
     if (cur && Number(cur.last_max_id) >= ym) return; // 이번 달 이미 실행
   } catch (e) { return; }
-  const DAYS = Math.max(14, parseInt(process.env.PURGE_RETAIN_DAYS, 10) || 60);
+  // ⓐ 스토리지 정리(만료정리와 같은 월 1회 cadence). 실패해도 만료정리는 계속.
+  try {
+    const sp = await runStoragePurge(db, { apply: true, vacuum: false, log: () => {} });
+    try { await db.execute('PRAGMA incremental_vacuum'); } catch (_e) {} // auto_vacuum=INCREMENTAL일 때만 회수(아니면 no-op)
+    if (sp.igN || sp.runN || sp.slimN) console.log(`  [${ts()}] 🧹 스토리지 정리: ig이미지 ${sp.igN} · 실행로그 ${sp.runN} · 스테이징슬림 ${sp.slimN}`);
+  } catch (e) { console.error(`  [${ts()}] 스토리지 정리 오류: ${e.message}`); }
+  const DAYS = Math.max(14, parseInt(process.env.PURGE_RETAIN_DAYS, 10) || 30);
   const WHERE = `((deadline != '' AND deadline IS NOT NULL AND deadline < date('now','+9 hours','-${DAYS} day'))
     OR ((deadline='' OR deadline IS NULL) AND created_at < datetime('now','-${DAYS} days')))`;
   const ids = (await db.execute(`SELECT id FROM campaigns WHERE ${WHERE}`)).rows.map(r => Number(r.id));
