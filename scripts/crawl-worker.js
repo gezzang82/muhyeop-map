@@ -93,13 +93,22 @@ function logCrash(tag, e) {
 process.on('unhandledRejection', (reason) => logCrash('unhandledRejection', reason));
 process.on('uncaughtException', (err) => logCrash('uncaughtException', err));
 
+// ⚡ 무거운 per-pass 전체스캔(dedupe=places+campaigns, apPlaces=places) 캐시. 활성 시 30초마다 패스가 도는데
+//   매 패스 이 둘을 풀스캔하면 Turso rows-read가 폭증(수십만 행×수백 패스/일 = 월 수십억 → 요금 급증의 주원인).
+//   기존 '패스 내 stale 허용' 모델(insertPlace 쓰기시점 좌표+이름 가드가 중복매장 차단)을 '세션 내 HEAVY_TTL'로 확장.
+//   autopilot이 등록한 매장은 apPlaces 배열에 push되어 TTL 내에도 최신 유지. TTL 경과 시 DB에서 재동기화.
+let _dedupeCache = null, _apPlacesCache = null, _heavyAt = 0;
+const HEAVY_TTL = 10 * 60 * 1000; // 10분
+
 async function pass() {
   let collected = 0, more = false, remaining = 0;
-  // 이 패스 동안 모든 플랫폼이 공유할 중복확인 데이터(전체 매장/캠페인)를 1번만 읽음(플랫폼·하위지역마다 재조회 방지).
-  // autopilot이 패스 중간에 매장을 등록해도 쓰기 시점의 좌표+이름 가드가 중복매장을 막아 안전(패스 내 stale 허용).
-  const dedupe = await loadDedupe(db);
-  // autopilot 중복확인용 매장 목록(좌표 포함)도 패스당 1번만. runAutopilot이 새로 등록한 매장을 이 배열에 push해 최신 유지.
-  const apPlaces = (await db.execute('SELECT id, name, lat, lng FROM places')).rows.map((r) => ({ id: r.id, name: r.name, lat: r.lat, lng: r.lng }));
+  if (!_dedupeCache || Date.now() - _heavyAt > HEAVY_TTL) {
+    _dedupeCache = await loadDedupe(db);
+    _apPlacesCache = (await db.execute('SELECT id, name, lat, lng FROM places')).rows.map((r) => ({ id: r.id, name: r.name, lat: r.lat, lng: r.lng }));
+    _heavyAt = Date.now();
+  }
+  const dedupe = _dedupeCache;
+  const apPlaces = _apPlacesCache;
   for (const region of regions) {
     if (stopping) break;
     // 하위지역별로 순회 수집('전체' 목록이 하위지역을 다 안 담아서 누락되던 것 해결)
@@ -319,7 +328,7 @@ async function maybeMonthlyPurge(db) {
       const r = await pass();
       if (stopping) break;
       // 어드민 대시보드 통계를 미리 계산해 DB 캐시에 저장(콜드스타트에도 대시보드 즉시). 실패해도 무시.
-      try { await refreshStatsCache(db); } catch (e) {}
+      try { await refreshStatsCache(db, { minFreshMs: 20 * 60 * 1000 }); } catch (e) {} // 20분에 1회만 재계산(매 패스 풀스캔 방지)
       // 월 1회 만료 캠페인 자동 정리(내부 YYYYMM 가드). 실패해도 무시.
       try { await maybeMonthlyPurge(db); } catch (e) { console.error(`  [${ts()}] 월간 purge 오류: ${e.message}`); }
       // 하루 1회 요약 푸시(PUSH_SEND_ENABLED=1 + 서비스계정 있을 때만). 매 패스 체크하되 발송 시각/1일1회는 내부 가드. 실패해도 무시.

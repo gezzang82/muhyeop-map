@@ -67,7 +67,20 @@ async function getCachedStats(db, ttlMs) {
 }
 
 // 재계산 + DB 캐시 갱신. 반환=payload. (크롤러가 매 사이클 호출해 웜 유지)
-async function refreshStatsCache(db) {
+// opts.minFreshMs: 캐시가 그보다 신선하면 '재계산 없이' 캐시된 값을 반환(읽기 폭증 방지).
+// 크롤 워커가 매 패스(활성 시 30초)마다 호출해 campaigns×places를 2번 풀스캔하던 게 Turso rows-read 폭증의 주원인이라,
+// 크롤러는 minFreshMs(예: 20분)를 줘 재계산 빈도를 제한한다. 어드민(?stats=1) 폴백은 기본값 0이라 항상 최신 계산.
+async function refreshStatsCache(db, opts = {}) {
+  const minFreshMs = Number(opts.minFreshMs) || 0;
+  if (minFreshMs > 0) {
+    try {
+      await ensureTable(db);
+      const row = (await db.execute({ sql: "SELECT data, updated_at FROM stats_cache WHERE cache_key=?", args: [CACHE_KEY] })).rows[0];
+      if (row && (Date.now() - Number(row.updated_at)) < minFreshMs) {
+        try { return JSON.parse(row.data); } catch (_e) { return null; } // 신선 → 무거운 집계 스킵
+      }
+    } catch (e) {}
+  }
   const payload = await computeCampaignStats(db);
   try {
     await ensureTable(db);
