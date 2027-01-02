@@ -1,5 +1,18 @@
 # 의사결정 기록
 
+## 2027-01
+
+### Turso 요금 2배 원인 = 크롤러 매-패스 풀스캔으로 rows-read 74.9억 (2027-01-02)
+- **현상**: 원우님 "Turso 결제 ~53,000원, 지난달 대비 2배".
+- **진단(`turso db inspect muhyeop-map`)**: **rows read 74.9억/주기**가 요금 대부분. **storage 426MB·rows written 123만은 푼돈** → Turso 과금은 **읽은 행 수(rows read)가 지배**. 처음엔 DB 용량(812MB)을 의심했으나 inspect로 rows-read가 진짜 원인임을 확정(Turso는 **논리크기(실데이터) 과금**이라 storage는 정리 후 426MB로 이미 작음).
+- **근본원인**: `scripts/crawl-worker.js`가 활성 시 **30초마다 패스**를 도는데 **매 패스 전체스캔 3종** — ①`refreshStatsCache`(campaigns×places JOIN 2회, throttle 없음) ②`loadDedupe`(places+campaigns) ③apPlaces(places). 패스당 **~75만 행** × 하루 수백 패스 = 월 수십억. 테이블이 커지며(campaigns 26k→287k) 읽기도 비례 증가 → "2배". **인덱스 문제 아님**(풀스캔을 의도적으로 매 패스 반복) — 호출 **빈도**가 rows-read를 지배.
+- **수정(2027-01-02, 커밋들)**:
+  - `_stats.js refreshStatsCache(db,{minFreshMs})`: 캐시가 신선하면 **재계산 스킵**. 크롤러=20분 1회, 어드민(`?stats=1`)=기본 0이라 항상 최신(서버 불변).
+  - `crawl-worker.js`: dedupe/apPlaces를 **세션 캐시(HEAVY_TTL 10분)**. 기존 '패스 내 stale 허용'(insertPlace 쓰기시점 좌표+이름 가드가 중복매장 차단) 모델을 **세션으로 확장**. autopilot 신규매장은 apPlaces에 push되어 TTL 내 최신 유지.
+  - **예상 rows-read 80~90%↓**. ⚠️ **크롤러 재시작해야 적용**(옛 코드는 계속 75만/패스).
+- **스토리지 부수 정리**: 812→426MB. ig_assets(인스타 발행이미지 402MB·발행 후 죽은 것, ref-*/wtsrc-*/story-latest/최근7일만 보존) + scrape_runs 로그 16.4만 + 만료캠페인 13.5만(보존 **60→30일**, 만료분은 이용자 비노출) + scraped_items 텍스트 슬림(**행·source_id 보존 → 크롤러 dedup 안 깨짐**). `scripts/purge-storage.js` 신설 + `crawl-worker.js` 월1회 자동정리(`maybeMonthlyPurge`에 통합). **⚠️ Turso는 클라이언트 프로토콜로 `VACUUM` 미지원**(`SQL not allowed statement: VACUUM`) → 물리파일은 안 줄지만 삭제 빈페이지는 이후 쓰기가 재사용(증가 차단)하고, 과금은 논리크기라 영향 적음.
+- **교훈**: ①크롤러 루프의 **고정비용 쿼리(매 패스 전체스캔)는 캐시/throttle 필수** — 인덱스만으론 부족, 호출 빈도 자체가 rows-read를 지배. ②월 요금 급증 시 **1순위 점검 = `turso db inspect` rows read**(storage 아님). ③새 per-pass 쿼리 추가 시 **빈도×스캔크기를 rows-read로 환산**해 검토. [[api-db]]·[[15-operations]]·[[frontend]]
+
 ## 2026-12
 
 ### SEO 분석: 12월 구글 검색 클릭 급락 원인 = 구글의 얇은-페이지 색인 해제 (2026-12-30, 분석)

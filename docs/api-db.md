@@ -60,6 +60,7 @@
 - `idx_campaigns_platform(platform)`(2026-09-25) — 플랫폼별 캠페인 조회(`WHERE platform='레뷰'` 등: `?clickstats=1` 플랫폼 집계·유지보수 스윕)가 `campaigns` 전수스캔하던 것 방지. 쿼리플랜 `SEARCH ... USING COVERING INDEX` 확인.
 - `idx_places_lat_lng(lat, lng)` — `insertPlace` 중복확인은 이 좌표 인덱스로 근처만 읽고 이름은 앱에서 비교(`REPLACE(name)` 같은 함수 WHERE는 인덱스를 죽이니 금지).
 - **원칙**: 크롤러가 매 패스/매 아이템 실행하는 쿼리의 WHERE 컬럼은 반드시 인덱스. Turso는 스캔한 행을 전부 rows-read로 카운트 → 인덱스 없는 전수스캔이 읽기 한도 폭증의 주원인이었음. 새 핫패스 쿼리는 `EXPLAIN QUERY PLAN`으로 `SEARCH ... USING INDEX` 확인. 운영 런북 [[15-operations]] 10절.
+- **⚠️ 크롤러 고정비용 쿼리는 캐시/throttle(2027-01-02 요금 2배 사고)**: 인덱스가 있어도 **매 패스(활성 30초) 반복되는 전체스캔**은 rows-read를 지배한다. `crawl-worker.js`가 매 패스 ①`refreshStatsCache`(campaigns×places JOIN 2회) ②`loadDedupe`(places+campaigns) ③apPlaces(places)를 풀스캔해 **패스당 ~75만 행 × 수백 패스/일 = 월 수십억** → Turso 요금 2배(`turso db inspect`로 **rows read 74.9억/주기** 확인, storage 426MB·writes 123만은 푼돈). 수정: stats는 `refreshStatsCache(db,{minFreshMs})` 20분 throttle(어드민 `?stats=1`은 기본 0=최신), dedupe/apPlaces는 **세션 캐시 10분**(insertPlace 쓰기가드가 dup 차단하는 '패스 내 stale 허용' 모델을 세션으로 확장). **새 per-pass 쿼리는 빈도×스캔크기를 rows-read로 환산해 점검**. 모니터링: `turso auth login` 후 `turso db inspect muhyeop-map`(rows read 증가율). 크롤러 변경은 **재시작**해야 반영. 스토리지 정리는 `scripts/purge-storage.js`(ig_assets/scrape_runs/scraped_items 슬림, **⚠️ Turso는 VACUUM 미지원**=물리압축 불가, 빈페이지는 쓰기 재사용). [[06-decision-log]] 2027-01-02.
 
 ## ⚠️ 운영 DB 직결 주의
 - 로컬 `vercel dev`도 동일한 운영 DB를 본다. [[workflow]] 문서의 DB 안전 규칙을 반드시 따른다.
