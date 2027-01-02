@@ -413,6 +413,23 @@ async function loadDedupe(db) {
   }
   return { placeByNorm, campByPlace };
 }
+
+// 플랫폼별 doneIds(이미 처리한 source_id) 세션 캐시. 예전엔 각 러너가 매 수집마다
+//  `SELECT source_id FROM scraped_items WHERE platform=X`를 통째로 읽어(리뷰노트 20만행 등) Turso rows-read가 폭증.
+//  → 크롤러 세션에서 DONE_TTL마다 1번만 읽고 메모리 유지. 새로 스테이징한 id는 각 러너가 doneIds.add(id)로 즉시 추가하므로
+//  재수집/재fetch가 없다(= 네이버/카카오 지오코딩 쿼터 안전). ⚠️ 서버리스(단발 호출)에선 모듈이 매번 새로 로드돼 캐시가 비어
+//  기존과 동일하게 1회 로드(동작 불변). 반환값은 '캐시된 Set'(같은 ref)이라 러너의 .add()가 다음 패스에도 유지됨.
+const _doneCache = new Map(); // platform -> { ids:Set, at:number }
+const DONE_TTL_MS = Number(process.env.DONE_TTL_MS) || 30 * 60 * 1000;
+async function getDoneIds(db, platform, { num = false } = {}) {
+  const c = _doneCache.get(platform);
+  if (c && Date.now() - c.at < DONE_TTL_MS) return c.ids;
+  const rows = (await db.execute({ sql: 'SELECT source_id FROM scraped_items WHERE platform = ?', args: [platform] })).rows;
+  const ids = new Set(rows.map((r) => (num ? Number(r.source_id) : String(r.source_id))));
+  _doneCache.set(platform, { ids, at: Date.now() });
+  return ids;
+}
+
 // 활성 채널중복이면 dup_active(스킵), 만료만 겹치면 renew, 채널 안겹치면 add_channel, 매장없으면 new_place.
 // ⚠️ 같은 이름이라도 **주소 지역(시/군/구)이 다르면 다른 지점 → new_place**(같은 이름 다른 지점 병합 방지).
 function classify(item, dedupe, today) {
@@ -1283,7 +1300,7 @@ async function runSeouloba({ db, limit = 300, deadlineTs = 0, dedupe: _dedupe = 
   const today = new Date().toISOString().slice(0, 10);
   const dedupe = _dedupe || await loadDedupe(db);
   // 이미 스테이징된 c는 상세 fetch 없이 스킵(무커서 재실행 시 신규로 전진)
-  const doneIds = new Set((await db.execute("SELECT source_id FROM scraped_items WHERE platform='서울오빠'")).rows.map((r) => Number(r.source_id)));
+  const doneIds = await getDoneIds(db, '서울오빠', { num: true });
   let staged = 0, excluded = 0, dupActive = 0, failed = 0, processed = 0, timedOut = false;
   const seen = new Set();
   for (let page = 1; page <= 40; page++) {
@@ -1309,7 +1326,7 @@ async function runSeouloba({ db, limit = 300, deadlineTs = 0, dedupe: _dedupe = 
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'',?,?,?,'pending')`,
           args: [platform, c, `${SO_BASE}/campaign/?c=${c}`, d.name, d.address, category, d.channel, d.content, d.deadline || '', d.hours || '', d.days || '', d.excludeHoliday || 0, cls.status, cls.matchedPlaceId, d.thumbnail || ''],
         });
-        if (ins.rowsAffected > 0) staged++;
+        if (ins.rowsAffected > 0) { staged++; doneIds.add(c); }
       } catch (e) { failed++; }
       await sleep(700);
     }
@@ -1557,7 +1574,7 @@ async function runReviewnote({ db, limit = 300, deadlineTs = 0, region = '', ded
   const today = new Date().toISOString().slice(0, 10);
   // 지역 순회 시 crawl-worker가 미리 1번 읽어 넘겨주면 재사용. 없으면 자체 로드.
   const dedupe = _dedupe || await loadDedupe(db);
-  const doneIds = new Set((await db.execute("SELECT source_id FROM scraped_items WHERE platform='리뷰노트'")).rows.map((r) => Number(r.source_id)));
+  const doneIds = await getDoneIds(db, '리뷰노트', { num: true });
   // 쿠키 비었으면 상세주소(address1) 미수신 → 전건 네이버 폴백(일일 쿼터 급증). 눈에 띄게 경고.
   //  (authFail은 401/403=쿠키 '만료'만 잡고, 파일이 '빈값'이면 rnFetchDetail이 null 조기반환이라 못 잡음 → 여기서 보완.)
   if (!rnCookie()) console.warn(`[리뷰노트] 세션 쿠키 비어있음 → 주소는 카카오 지역검색(네이버와 별개 쿼터)으로 해석, 실패 시 네이버 폴백. (요일/시간 상세는 쿠키 필요 — ${process.env.REVIEWNOTE_COOKIE_FILE || 'REVIEWNOTE_COOKIE'})`);
@@ -1619,7 +1636,7 @@ async function runReviewnote({ db, limit = 300, deadlineTs = 0, region = '', ded
         const exHol = detail && /공휴일/.test(String(detail.impossibleDays || '')) ? 1 : 0;
         const category = categoryByKeyword(o.offer || '', name) || RN_CAT[(o.category || {}).title] || '기타';
         const cls = classify({ name, channel, address }, dedupe, today);
-        if (cls.status === 'dup_active') { dupActive++; try { await db.execute({ sql: "INSERT INTO reviewnote_seen (source_id, last_at) VALUES (?, datetime('now')) ON CONFLICT(source_id) DO UPDATE SET last_at = datetime('now')", args: [id] }); } catch (e) {} continue; } // 이미 활성=중복 → seen 적립해 다음 패스부터 네이버 재해석 스킵
+        if (cls.status === 'dup_active') { dupActive++; doneIds.add(id); try { await db.execute({ sql: "INSERT INTO reviewnote_seen (source_id, last_at) VALUES (?, datetime('now')) ON CONFLICT(source_id) DO UPDATE SET last_at = datetime('now')", args: [id] }); } catch (e) {} continue; } // 이미 활성=중복 → seen 적립+세션 doneIds 추가로 다음 패스 네이버 재해석 스킵
         // 대표 썸네일: 목록 o.imageKey(Firebase Storage 키) → 리뷰노트 Cloudflare 이미지 리사이저 URL(사이트가 쓰는 640px)
         const rnThumb = o.imageKey ? `https://img.reviewnote.cloud/cdn-cgi/image/width=640,quality=60,format=auto,fit=scale-down/https://firebasestorage.googleapis.com/v0/b/reviewnote-e92d9.appspot.com/o/${encodeURIComponent(o.imageKey)}?alt=media` : '';
         const ins = await db.execute({
@@ -1628,7 +1645,7 @@ async function runReviewnote({ db, limit = 300, deadlineTs = 0, region = '', ded
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'',?,?,?,'pending')`,
           args: [platform, id, `${RN_BASE}/campaigns/${id}`, name, address, category, channel, o.offer || '', rnDeadline(o.applyEndAt), hours, days, exHol, cls.status, cls.matchedPlaceId, rnThumb],
         });
-        if (ins.rowsAffected > 0) { staged++; try { await db.execute({ sql: "DELETE FROM reviewnote_geofail WHERE source_id = ?", args: [id] }); } catch (e) {} } // 복구 시 실패기록 정리
+        if (ins.rowsAffected > 0) { staged++; doneIds.add(id); try { await db.execute({ sql: "DELETE FROM reviewnote_geofail WHERE source_id = ?", args: [id] }); } catch (e) {} } // 복구 시 실패기록 정리(+세션 doneIds 추가로 재fetch 방지)
       } catch (e) { failed++; }
     }
     if (stopped) break;
@@ -1726,7 +1743,7 @@ async function runOhmyblog({ db, limit = 400, deadlineTs = 0, dedupe: _dedupe = 
   const platform = '오마이블로그';
   const today = new Date().toISOString().slice(0, 10);
   const dedupe = _dedupe || await loadDedupe(db);
-  const doneIds = new Set((await db.execute("SELECT source_id FROM scraped_items WHERE platform='오마이블로그'")).rows.map((r) => Number(r.source_id)));
+  const doneIds = await getDoneIds(db, '오마이블로그', { num: true });
   let staged = 0, excluded = 0, dupActive = 0, failed = 0, processed = 0, geoFail = 0, timedOut = false;
   let page = 1, totalPages = 1;
   do {
@@ -1771,7 +1788,7 @@ async function runOhmyblog({ db, limit = 400, deadlineTs = 0, dedupe: _dedupe = 
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
           args: [platform, id, `${OMB_BASE}/productDetail.apsl?app_seq=${id}`, name, address, category, channel, content, deadline, hours, days, excludeHoliday, flags.join(' '), cls.status, cls.matchedPlaceId, ombThumb],
         });
-        if (ins.rowsAffected > 0) staged++;
+        if (ins.rowsAffected > 0) { staged++; doneIds.add(id); }
       } catch (e) { failed++; }
     }
     page++;
@@ -1866,7 +1883,7 @@ async function runGooddas({ db, limit = 400, deadlineTs = 0, dedupe: _dedupe = n
   const platform = '구구다스';
   const today = new Date().toISOString().slice(0, 10);
   const dedupe = _dedupe || await loadDedupe(db);
-  const doneIds = new Set((await db.execute("SELECT source_id FROM scraped_items WHERE platform='구구다스'")).rows.map((r) => String(r.source_id)));
+  const doneIds = await getDoneIds(db, '구구다스');
   let staged = 0, excluded = 0, dupActive = 0, failed = 0, processed = 0, geoFail = 0, timedOut = false;
   let page = 1;
   while (page <= 200) {
@@ -1908,7 +1925,7 @@ async function runGooddas({ db, limit = 400, deadlineTs = 0, dedupe: _dedupe = n
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
           args: [platform, id, `${GD_BASE}/amz/cmpn/amzCmpnDtl.do?cmpnId=${id}`, name, address, category, channel, content, deadline, hours, days, excludeHoliday, flags.join(' '), cls.status, cls.matchedPlaceId, gdThumb],
         });
-        if (ins.rowsAffected > 0) staged++;
+        if (ins.rowsAffected > 0) { staged++; doneIds.add(id); }
       } catch (e) { failed++; }
     }
     page++;
@@ -2032,7 +2049,7 @@ async function runRamirami({ db, limit = 300, deadlineTs = 0, dedupe: _dedupe = 
     return { platform, error: 'login_failed', staged: 0 };
   }
   const dedupe = _dedupe || await loadDedupe(db);
-  const doneIds = new Set((await db.execute("SELECT source_id FROM scraped_items WHERE platform='라미라미'")).rows.map((r) => String(r.source_id)));
+  const doneIds = await getDoneIds(db, '라미라미');
   let staged = 0, excluded = 0, dupActive = 0, failed = 0, processed = 0, noAddr = 0, expired = 0, timedOut = false;
   for (const C of RR_CATS) {
     if (timedOut) break;
@@ -2218,7 +2235,7 @@ async function runMrblog({ db, limit = 400, deadlineTs = 0, dedupe: _dedupe = nu
     return { platform, error: 'session_failed', staged: 0 };
   }
   const dedupe = _dedupe || await loadDedupe(db);
-  const doneIds = new Set((await db.execute("SELECT source_id FROM scraped_items WHERE platform='미블'")).rows.map((r) => String(r.source_id)));
+  const doneIds = await getDoneIds(db, '미블');
   let staged = 0, excluded = 0, dupActive = 0, failed = 0, processed = 0, noAddr = 0, expired = 0, timedOut = false;
   let page = 1;
   while (page <= 200) {
@@ -2359,7 +2376,7 @@ async function runAssaview({ db, limit = 400, deadlineTs = 0, dedupe: _dedupe = 
   const platform = '아싸뷰';
   const today = new Date().toISOString().slice(0, 10);
   const dedupe = _dedupe || await loadDedupe(db);
-  const doneIds = new Set((await db.execute("SELECT source_id FROM scraped_items WHERE platform='아싸뷰'")).rows.map((r) => String(r.source_id)));
+  const doneIds = await getDoneIds(db, '아싸뷰');
   // 마감 연장 재확인(renew, 2026-12-09): 아싸뷰는 캠페인 마감일을 계속 연장하는데, cp_id가 doneIds라 한 번 등록 후 재조회를 안 해
   //  옛(지난) 마감일로 굳어 '만료'로 집계되던 문제(실측 273개 중 활성 18개뿐) → 현재 목록에 떠있는 '기등록·만료' 캠페인은
   //  상세를 다시 받아 마감이 미래로 연장됐으면 campaigns.deadline을 UPDATE. 만료분만 재조회라 비용 제한적.
@@ -2586,7 +2603,7 @@ async function runCometoplay({ db, limit = 400, deadlineTs = 0, dedupe: _dedupe 
   const platform = '놀러와';
   const today = new Date().toISOString().slice(0, 10);
   const dedupe = _dedupe || await loadDedupe(db);
-  const doneIds = new Set((await db.execute("SELECT source_id FROM scraped_items WHERE platform='놀러와'")).rows.map((r) => String(r.source_id)));
+  const doneIds = await getDoneIds(db, '놀러와');
   let staged = 0, excluded = 0, dupActive = 0, failed = 0, processed = 0, noAddr = 0, expired = 0, timedOut = false;
   // 전체목록 reconcile(2026-11-23): 아싸뷰와 동일 — '이번 실행에 처음 보는 목록 id'(seen) 기준 순회, 반복되면 종료.
   //  예전 `if(!newOnPage) break`가 앞페이지의 기존분에서 멈춰 깊은 페이지 미수집분을 놓치던 것 수정.
@@ -2822,14 +2839,14 @@ async function revuStageItem(db, it, dedupe, today, seen, doneIds, seenVC, token
       VALUES ('레뷰',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
     args: [id, url, name, address, category, channel, content, deadline || '', hours, days, excludeHoliday, flags.join(' '), cls.status, cls.matchedPlaceId, thumbnail],
   });
-  if (ins.rowsAffected > 0) c.staged++;
+  if (ins.rowsAffected > 0) { c.staged++; doneIds.add(id); }
 }
 
 async function runRevu({ db, limit = 4000, deadlineTs = 0, dedupe: _dedupe = null }) {
   const platform = '레뷰';
   const today = new Date().toISOString().slice(0, 10);
   const dedupe = _dedupe || await loadDedupe(db);
-  const doneIds = new Set((await db.execute("SELECT source_id FROM scraped_items WHERE platform='레뷰'")).rows.map((r) => String(r.source_id)));
+  const doneIds = await getDoneIds(db, '레뷰');
   const seen = new Set();       // 같은 실행 내 source_id 중복 방지
   const seenVC = new Set();     // 같은 실행 내 매장명+채널 중복 방지(레뷰 다건 등록 제거)
   const c = { staged: 0, excluded: 0, dupActive: 0, expired: 0, noAddr: 0, processed: 0 };
