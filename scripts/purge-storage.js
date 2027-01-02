@@ -59,10 +59,15 @@ async function runStoragePurge(db, { apply = false, vacuum = false, log = consol
   }
 
   if (apply && vacuum) {
-    log('④ VACUUM(파일 압축)…');
-    try { await db.execute('PRAGMA auto_vacuum=INCREMENTAL'); } catch (_e) {}
-    await db.execute('VACUUM');
-    log('   VACUUM 완료');
+    // ⚠️ Turso(libSQL)는 클라이언트 프로토콜로 VACUUM/auto_vacuum을 막는다("SQL not allowed statement").
+    //    → 물리 파일 압축은 불가. 삭제로 생긴 빈 페이지(freelist)는 이후 크롤러 쓰기가 재사용 → 파일이 더 안 커짐(증가 차단).
+    //    물리 크기를 당장 줄이려면 Turso 대시보드/CLI 레벨 조치 필요(dump→재생성). 여기선 시도만 하고 실패해도 무시.
+    try {
+      await db.execute('VACUUM');
+      log('④ VACUUM 완료(파일 압축)');
+    } catch (e) {
+      log(`④ VACUUM 미지원(Turso) — 건너뜀. 빈 공간은 이후 쓰기가 재사용(파일 증가 차단). [${e.code || e.message.slice(0, 40)}]`);
+    }
   }
   return { igN, runN, slimN };
 }
