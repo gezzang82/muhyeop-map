@@ -29,6 +29,21 @@ function kstToday() {
   return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
+// 이름 '전체'가 백화점/몰/아울렛 등 순수 건물명(테넌트 상호 없음)인지 판정.
+//  이런 이름은 같은 건물 입점매장 모두의 부분문자열이라, insertPlace의 '포함관계' 병합에 쓰면
+//  서로 다른 입점 브랜드(코오드/쿨화이트/정돈…)를 한 매장으로 잘못 합친다
+//  — "코오드 현대백화점 판교점" ⊃ "현대백화점 판교점" 식 오병합(판교 사고, 2027-01). 가드용.
+//  ⚠️ 가구/안경/귀금속백화점은 '그 자체가 단일 업종 매장'이라 제외(몰 아님).
+const BARE_BUILDING_RE = [
+  /^(현대|롯데|신세계|갤러리아|ak|nc|한화|그랜드|모다|2001)\s*(백화점|프리미엄\s*아울렛|아울렛|아웃렛|시티\s*아울렛|시티몰|몰|면세점)(\s*[가-힣]{1,7}(점|지점))?$/,
+  /^스타필드(\s*시티)?(\s*빌리지)?(\s*[가-힣]{1,7}점?)?$/,
+  /^(롯데|신세계|현대)?\s*(월드몰|코엑스몰|아이파크몰|타임스퀘어|스퀘어원|가든파이브|디큐브시티)(\s*[가-힣]{1,7}점)?$/,
+];
+function isBareBuilding(raw) {
+  const n = String(raw || '').trim().replace(/\s+/g, ' ');
+  return BARE_BUILDING_RE.some((re) => re.test(n));
+}
+
 // 대략 거리(m). 서울 위도(~37.5)에서 경도 1도≈88km.
 function distM(lat1, lng1, lat2, lng2) {
   const dLat = (lat1 - lat2) * 111000;
@@ -130,7 +145,12 @@ async function insertPlace(db, { name, address, lat, lng, category }) {
       if (pk === key) return true;
       const shorter = pk.length <= key.length ? pk : key;
       const longer = pk.length <= key.length ? key : pk;
-      if (shorter.length >= 4 && longer.includes(shorter)) return true;
+      if (shorter.length >= 4 && longer.includes(shorter)) {
+        // ⚠️ 포함 병합 가드: 짧은 쪽이 '순수 건물명'(현대백화점 판교점 등)이면 병합 금지.
+        //  같은 건물 입점 브랜드들이 건물명을 공통 부분문자열로 가져 서로 합쳐지던 사고(판교) 방지.
+        //  shorter===pk면 기존 매장명(p.name), 아니면 새로 넣는 이름(name)으로 판정.
+        if (!isBareBuilding(shorter === pk ? p.name : name)) return true;
+      }
       // 어간(접미/중간삽입/공백 제거) 완전일치면 같은 매장 — 오매칭 방지 위해 어간 5자↑ + 이미 50m 이내 조건.
       const pStem = stemKey(p.name);
       if (kStem.length >= 5 && pStem === kStem) return true;
