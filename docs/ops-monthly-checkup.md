@@ -36,4 +36,5 @@ DB·서버 비용/건강을 매달 한 번 점검하는 루틴. **매월 26일 �
 
 ## 스케줄
 - 클라우드 스케줄로 **매월 26일 21:00 KST** 알림 등록(2027-01-02). 발화 시 위 6개 점검 후 원우님에게 요약 보고.
+  - 트리거 ID `trig_01Y3tGezoMxkyiqGZfKiRZuJ` · 관리: https://claude.ai/code/routines/trig_01Y3tGezoMxkyiqGZfKiRZuJ (삭제/시간변경은 여기서). 커넥터 없음·읽기전용(Read/Grep/Glob)·모델 sonnet.
 - ⚠️ 클라우드 세션은 이 맥의 로컬 도구(turso CLI 인증·`.env.local`)에 접근 못 할 수 있음 → Turso/크롤러 항목은 **원우님과 함께(이 맥에서)** 실행, Vercel은 MCP로 바로 가능. 알림이 오면 이 문서대로 진행.
